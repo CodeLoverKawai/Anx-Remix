@@ -2410,8 +2410,6 @@ window.initCodeHighlighting = (theme) => {
  * Handles client-side LaTeX math formula rendering using KaTeX with AFFiNITe scientific macros.
  */
 const MathRenderer = (() => {
-  let katexLoaded = false
-  let katexLoading = null
   const KATEX_BASE_PATH = '/foliate-js/src/vendor/katex'
   
   const AFFINITE_KATEX_MACROS = {
@@ -2437,22 +2435,20 @@ const MathRenderer = (() => {
   }
 
   const loadKatexLibrary = async () => {
-    if (katexLoaded) return true
-    if (katexLoading) return katexLoading
-    
-    katexLoading = (async () => {
-      try {
-        await loadScript(`${KATEX_BASE_PATH}/katex.min.js`)
-        await loadScript(`${KATEX_BASE_PATH}/auto-render.min.js`)
-        katexLoaded = true
-        return true
-      } catch (err) {
-        console.error('[MathRenderer] Failed to load KaTeX:', err)
-        katexLoading = null
-        return false
-      }
-    })()
-    return katexLoading
+    if (window.katex) return true
+    try {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = `${KATEX_BASE_PATH}/katex.min.js`
+        script.onload = resolve
+        script.onerror = reject
+        document.head.appendChild(script)
+      })
+      return true
+    } catch (e) {
+      console.error('[MathRenderer] Failed to load katex.min.js:', e)
+      return false
+    }
   }
 
   const injectKatexCss = (doc) => {
@@ -2520,27 +2516,40 @@ const MathRenderer = (() => {
       }
     })
 
-    // 3. Fallback for raw inline/display math in standard text nodes
-    if (window.renderMathInElement) {
-      try {
-        window.renderMathInElement(doc.body, {
-          delimiters: [
-            { left: '$$', right: '$$', display: true },
-            { left: '\\[', right: '\\]', display: true },
-            { left: '$', right: '$', display: false },
-            { left: '\\(', right: '\\)', display: false }
-          ],
-          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option'],
-          ignoredClasses: ['katex-rendered', 'katex', 'math-display', 'math-inline'],
-          macros: AFFINITE_KATEX_MACROS,
-          throwOnError: false,
-          errorColor: '#cc0000',
-          strict: false
-        })
-      } catch (e) {
-        // Fallback catch
+    // 3. Fallback for raw inline/display math in standard text nodes and containers
+    doc.querySelectorAll('p, li, td, th, blockquote, h1, h2, h3, h4, h5, h6').forEach(container => {
+      if (container.classList.contains('katex-rendered') || container.querySelector('.katex')) return
+      const text = container.innerHTML
+      if (!text.includes('$')) return
+
+      let updated = text.replace(/\$\$([\s\S]+?)\$\$/g, (match, formula) => {
+        try {
+          return window.katex.renderToString(formula.trim(), {
+            displayMode: true,
+            macros: AFFINITE_KATEX_MACROS,
+            throwOnError: false
+          })
+        } catch (_) {
+          return match
+        }
+      })
+
+      updated = updated.replace(/(?<!\\)\$([^\$\n]+?)(?<!\\)\$/g, (match, formula) => {
+        try {
+          return window.katex.renderToString(formula.trim(), {
+            displayMode: false,
+            macros: AFFINITE_KATEX_MACROS,
+            throwOnError: false
+          })
+        } catch (_) {
+          return match
+        }
+      })
+
+      if (updated !== text) {
+        container.innerHTML = updated
       }
-    }
+    })
   }
 
   return { loadKatexLibrary, renderMath }
