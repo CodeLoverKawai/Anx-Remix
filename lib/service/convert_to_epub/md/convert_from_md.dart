@@ -5,6 +5,7 @@ import 'package:anx_reader/service/convert_to_epub/create_epub.dart';
 import 'package:anx_reader/service/convert_to_epub/section.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/utils/log/common.dart';
+import 'package:characters/characters.dart';
 import 'package:path/path.dart' as path;
 
 /// Container for extracted frontmatter and stripped body.
@@ -120,6 +121,15 @@ String _renderInline(String text) {
     return token;
   });
 
+  // Extract inline math formulas ($...$) to prevent XML escaping or markdown formatting conflicts
+  final mathSpans = <String>[];
+  processed = processed.replaceAllMapped(RegExp(r'(?<!\\)\$([^\$\n]+?)(?<!\\)\$'), (match) {
+    final math = match.group(1)!;
+    final token = '@@@INLINEMATH${mathSpans.length}@@@';
+    mathSpans.add('<span class="math-inline">${_escapeXml(math)}</span>');
+    return token;
+  });
+
   // Escape XML in the rest of the text
   processed = _escapeXml(processed);
 
@@ -152,6 +162,11 @@ String _renderInline(String text) {
   processed = processed.replaceAllMapped(
       RegExp(r'~~(.+?)~~'),
       (match) => '<del>${match.group(1)}</del>');
+
+  // Restore inline math formulas
+  for (var i = 0; i < mathSpans.length; i++) {
+    processed = processed.replaceAll('@@@INLINEMATH$i@@@', mathSpans[i]);
+  }
 
   // Restore inline code spans
   for (var i = 0; i < codeSpans.length; i++) {
@@ -195,7 +210,39 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 3. Blockquotes (> ...)
+    // 3. Display Math ($$ ... $$)
+    if (trimmed.startsWith(r'$$')) {
+      if (trimmed.endsWith(r'$$') && trimmed.length > 4) {
+        // Single-line display math
+        final mathContent = trimmed.substring(2, trimmed.length - 2).trim();
+        buffer.writeln('<div class="math-display">${_escapeXml(mathContent)}</div>');
+        i++;
+        continue;
+      } else {
+        // Multi-line display math
+        final mathLines = <String>[];
+        if (trimmed.length > 2) {
+          mathLines.add(trimmed.substring(2));
+        }
+        i++;
+        while (i < lines.length && !lines[i].trim().endsWith(r'$$')) {
+          mathLines.add(lines[i]);
+          i++;
+        }
+        if (i < lines.length) {
+          final lastTrimmed = lines[i].trim();
+          if (lastTrimmed.length > 2) {
+            mathLines.add(lastTrimmed.substring(0, lastTrimmed.length - 2));
+          }
+          i++; // skip closing $$
+        }
+        final mathContent = _escapeXml(mathLines.join('\n').trim());
+        buffer.writeln('<div class="math-display">$mathContent</div>');
+        continue;
+      }
+    }
+
+    // 4. Blockquotes (> ...)
     if (trimmed.startsWith('>')) {
       final quoteLines = <String>[];
       while (i < lines.length && lines[i].trim().startsWith('>')) {
@@ -213,16 +260,16 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 4. Horizontal Rules (---, ***, ___)
+    // 5. Horizontal Rules (---, ***, ___)
     if (RegExp(r'^((\*{3,})|(-{3,})|(_{3,}))$').hasMatch(trimmed)) {
       buffer.writeln('<hr/>');
       i++;
       continue;
     }
 
-    // 5. Tables (| col | col |)
+    // 6. Tables (| col | col |)
     if (trimmed.startsWith('|') && trimmed.endsWith('|') && i + 1 < lines.length &&
-        lines[i + 1].trim().startsWith('|') && lines[i + 1].contains('---')) {
+        lines[i + 1].trim().startsWith('|') && lines[i + 1].contains('-')) {
       final headerLine = trimmed;
       final headerCells = headerLine
           .split('|')
@@ -271,11 +318,11 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 6. Unordered Lists (- , * , + )
-    if (RegExp(r'^[-*+]\s+(.+)$').hasMatch(trimmed)) {
+    // 7. Unordered Lists (- , * , + )
+    if (RegExp(r'^\s*[-*+]\s+(.+)$').hasMatch(line)) {
       buffer.writeln('<ul>');
-      while (i < lines.length && RegExp(r'^[-*+]\s+(.+)$').hasMatch(lines[i].trim())) {
-        final match = RegExp(r'^[-*+]\s+(.+)$').firstMatch(lines[i].trim())!;
+      while (i < lines.length && RegExp(r'^\s*[-*+]\s+(.+)$').hasMatch(lines[i])) {
+        final match = RegExp(r'^\s*[-*+]\s+(.+)$').firstMatch(lines[i])!;
         buffer.writeln('  <li>${_renderInline(match.group(1)!)}</li>');
         i++;
       }
@@ -283,11 +330,11 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 7. Ordered Lists (1. , 2. )
-    if (RegExp(r'^\d+\.\s+(.+)$').hasMatch(trimmed)) {
+    // 8. Ordered Lists (1. , 2. )
+    if (RegExp(r'^\s*\d+\.\s+(.+)$').hasMatch(line)) {
       buffer.writeln('<ol>');
-      while (i < lines.length && RegExp(r'^\d+\.\s+(.+)$').hasMatch(lines[i].trim())) {
-        final match = RegExp(r'^\d+\.\s+(.+)$').firstMatch(lines[i].trim())!;
+      while (i < lines.length && RegExp(r'^\s*\d+\.\s+(.+)$').hasMatch(lines[i])) {
+        final match = RegExp(r'^\s*\d+\.\s+(.+)$').firstMatch(lines[i])!;
         buffer.writeln('  <li>${_renderInline(match.group(1)!)}</li>');
         i++;
       }
@@ -295,7 +342,7 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 8. Headings within section body (e.g. h4-h6 or inline headings)
+    // 9. Headings within section body (e.g. h4-h6 or inline headings)
     if (RegExp(r'^(#{1,6})\s+(.+)$').hasMatch(trimmed)) {
       final match = RegExp(r'^(#{1,6})\s+(.+)$').firstMatch(trimmed)!;
       final level = match.group(1)!.length;
@@ -305,17 +352,18 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 9. Regular Paragraphs
+    // 10. Regular Paragraphs
     final paragraphLines = <String>[];
     while (i < lines.length) {
       final currTrimmed = lines[i].trim();
       if (currTrimmed.isEmpty ||
           currTrimmed.startsWith('```') ||
+          currTrimmed.startsWith(r'$$') ||
           currTrimmed.startsWith('>') ||
           RegExp(r'^((\*{3,})|(-{3,})|(_{3,}))$').hasMatch(currTrimmed) ||
           (currTrimmed.startsWith('|') && currTrimmed.endsWith('|')) ||
-          RegExp(r'^[-*+]\s+').hasMatch(currTrimmed) ||
-          RegExp(r'^\d+\.\s+').hasMatch(currTrimmed) ||
+          RegExp(r'^\s*[-*+]\s+').hasMatch(lines[i]) ||
+          RegExp(r'^\s*\d+\.\s+').hasMatch(lines[i]) ||
           RegExp(r'^#{1,6}\s+').hasMatch(currTrimmed)) {
         break;
       }

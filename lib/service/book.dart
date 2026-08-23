@@ -148,7 +148,9 @@ void _showImportDialog(
 ) {
   // delete unsupported files
   for (var file in unsupportedFiles) {
-    file.deleteSync();
+    if (file.existsSync()) {
+      file.deleteSync();
+    }
   }
 
   BuildContext context = navigatorKey.currentContext!;
@@ -349,7 +351,9 @@ void _showImportDialog(
                 onPressed: () {
                   Navigator.pop(context);
                   for (var file in supportedFiles) {
-                    file.deleteSync();
+                    if (file.existsSync()) {
+                      file.deleteSync();
+                    }
                   }
                 },
                 child: Text(L10n.of(context).commonCancel),
@@ -393,7 +397,9 @@ void _showImportDialog(
                       // and then deleted in the importBook function
                       if (skipDuplicates) {
                         for (var file in duplicateFiles) {
-                          file.deleteSync();
+                          if (file.existsSync()) {
+                            file.deleteSync();
+                          }
                         }
                       }
 
@@ -422,11 +428,15 @@ Future<void> importBook(File file, WidgetRef ref) async {
   final ext = file.path.split('.').last.toLowerCase();
   if (ext == 'txt') {
     final tempFile = await convertFromTxt(file);
-    file.deleteSync();
+    if (file.existsSync()) {
+      file.deleteSync();
+    }
     file = tempFile;
   } else if (ext == 'md' || ext == 'markdown') {
     final tempFile = await convertFromMd(file);
-    file.deleteSync();
+    if (file.existsSync()) {
+      file.deleteSync();
+    }
     file = tempFile;
   }
 
@@ -528,8 +538,9 @@ Future<void> saveBook(
   final effectiveTitle =
       (title == 'Unknown' || title.trim().isEmpty) ? fileNameWithoutExt : title;
 
+  final safeTitle = effectiveTitle.characters.take(20).toString();
   final newBookName =
-      '${effectiveTitle.length > 20 ? effectiveTitle.substring(0, 20) : effectiveTitle}-${DateTime.now().millisecondsSinceEpoch}'
+      '$safeTitle-${DateTime.now().millisecondsSinceEpoch}'
           .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')
           .replaceAll('\n', '')
           .replaceAll('\r', '')
@@ -544,7 +555,9 @@ Future<void> saveBook(
 
   await file.copy(filePath);
   // remove cached file
-  file.delete();
+  if (file.existsSync()) {
+    file.deleteSync();
+  }
 
   dbCoverPath = await saveImageToLocal(cover, dbCoverPath);
   if (md5 != null) {

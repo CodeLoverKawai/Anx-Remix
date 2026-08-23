@@ -115,6 +115,26 @@ void main() {
       expect(xhtml, contains('<img alt="Logo" src="https://example.com/logo.png"/>'));
     });
 
+    test('markdownToXhtml converts math formulas and complex markdown notes correctly', () {
+      const md = '''# 📚 Math Guide
+
+| Method | Command | Ideal For |
+| :--- | :--- | :--- |
+| **Visual Eq** | `/greq` | Formula clicking with \$\\square\$. |
+
+1. **Quadratic Formula**:
+   \$\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$
+''';
+      final xhtml = markdownToXhtml(md);
+      expect(xhtml, contains('<table>'));
+      expect(xhtml, contains('<th>Method</th>'));
+      expect(xhtml, contains('<strong>Visual Eq</strong>'));
+      expect(xhtml, contains('<code>/greq</code>'));
+      expect(xhtml, contains('<span class="math-inline">\\square</span>'));
+      expect(xhtml, contains('<div class="math-display">'));
+      expect(xhtml, contains('x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'));
+    });
+
     test('markdownToXhtml handles empty content gracefully', () {
       expect(markdownToXhtml('   '), '');
       expect(markdownToXhtml(''), '');
