@@ -226,6 +226,15 @@ img {
 .task-list-item input[type="checkbox"] {
   margin-right: 0.5em;
 }
+.mermaid-container {
+  text-align: center;
+  margin: 1.5em 0;
+  overflow-x: auto;
+}
+.mermaid-container svg {
+  max-width: 100%;
+  height: auto;
+}
 ''');
   // xhtml
   final xhtmlDir = Directory('${oebpsDir.path}/xhtml');

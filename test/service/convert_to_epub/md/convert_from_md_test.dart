@@ -95,7 +95,7 @@ void main() {
       expect(xhtml, contains('<em>italic</em>'));
       expect(xhtml, contains('<del>strikethrough</del>'));
       expect(xhtml, contains('<code>inline code</code>'));
-      expect(xhtml, contains('<pre><code>'));
+      expect(xhtml, contains('<pre><code class="language-dart">'));
       expect(xhtml, contains('&lt;world&gt; &amp; all'));
       expect(xhtml, contains('<blockquote>'));
       expect(xhtml, contains('<ul>'));
@@ -158,6 +158,20 @@ void main() {
       expect(xhtml, contains('class="task-list-item"'));
       expect(xhtml, contains('type="checkbox"'));
       expect(xhtml, contains('checked="checked"'));
+    });
+
+    test('markdownToXhtml converts Mermaid diagrams and mindmaps correctly', () {
+      const md = '''```mermaid
+graph LR
+   A["Minuto 0: <br> 1 amiba (2^0)"] -->|Pasan 3 min| B["Minuto 3: <br> 2 amibas (2^1)"]
+   B -->|Pasan 3 min| C["Minuto 6: <br> 4 amibas (2^2)"]
+   C -->|... se duplica cada 3 min ...| D["Minuto 60: <br> Recipiente LLENO (2^20)"]
+```''';
+      final xhtml = markdownToXhtml(md);
+      expect(xhtml, contains('<div class="mermaid"'));
+      expect(xhtml, contains('graph LR'));
+      expect(xhtml, contains('Minuto 0'));
+      expect(xhtml, contains('Recipiente LLENO'));
     });
 
     test('markdownToXhtml handles empty content gracefully', () {

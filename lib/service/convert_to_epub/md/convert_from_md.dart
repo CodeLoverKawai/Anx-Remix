@@ -227,6 +227,7 @@ String markdownToXhtml(String markdown) {
 
     // 2. Fenced Code Blocks (```)
     if (trimmed.startsWith('```')) {
+      final info = trimmed.substring(3).trim().toLowerCase();
       final codeLines = <String>[];
       i++;
       while (i < lines.length && !lines[i].trim().startsWith('```')) {
@@ -236,8 +237,16 @@ String markdownToXhtml(String markdown) {
       if (i < lines.length && lines[i].trim().startsWith('```')) {
         i++; // skip closing ```
       }
-      final escapedCode = _escapeXml(codeLines.join('\n'));
-      buffer.writeln('<pre><code>$escapedCode</code></pre>');
+
+      if (info == 'mermaid') {
+        final rawMermaid = codeLines.join('\n').trim();
+        final escapedMermaid = _escapeXml(rawMermaid);
+        buffer.writeln('<div class="mermaid" data-mermaid="$escapedMermaid">$escapedMermaid</div>');
+      } else {
+        final langClass = info.isNotEmpty ? ' class="language-$info"' : '';
+        final escapedCode = _escapeXml(codeLines.join('\n'));
+        buffer.writeln('<pre><code$langClass>$escapedCode</code></pre>');
+      }
       continue;
     }
 

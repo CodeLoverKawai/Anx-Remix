@@ -94,6 +94,7 @@
       if (shouldUseModernBundle) {
         await loadScript('./src/vendor/pdfjs/pdf.js', { async: false, defer: false });
         await loadScript('./src/vendor/katex/katex.min.js', { async: false, defer: false });
+        await loadScript('./src/vendor/mermaid/mermaid.min.js', { async: false, defer: false });
         await loadScript('./src/book.js', { type: 'module' });
         return;
       }

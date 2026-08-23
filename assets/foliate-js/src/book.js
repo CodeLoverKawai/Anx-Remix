@@ -1151,11 +1151,13 @@ class Reader {
         if (overlayerObj && overlayerObj.doc) {
           applyCodeHighlighting(style.codeHighlightTheme, overlayerObj.doc)
           renderMathInDocument(overlayerObj.doc)
+          renderMermaidInDocument(overlayerObj.doc)
         }
       } else {
         const overlayerObj = view.renderer?.getContents()?.find(x => x.index === index && x.overlayer)
         if (overlayerObj && overlayerObj.doc) {
           renderMathInDocument(overlayerObj.doc)
+          renderMermaidInDocument(overlayerObj.doc)
         }
       }
     })
@@ -1345,6 +1347,9 @@ class Reader {
 
     // Apply LaTeX math rendering to newly loaded content
     renderMathInDocument(doc)
+
+    // Apply Mermaid diagram rendering to newly loaded content
+    renderMermaidInDocument(doc)
   }
 
   #onRelocate({ detail }) {
@@ -2556,6 +2561,79 @@ const MathRenderer = (() => {
 })()
 
 const renderMathInDocument = (doc) => MathRenderer.renderMath(doc)
+
+/**
+ * MermaidRenderer Module
+ * Renders Mermaid mind maps, flowcharts and diagrams in book chapters.
+ */
+const MermaidRenderer = (() => {
+  let mermaidInitialized = false
+  const MERMAID_BASE_PATH = '/foliate-js/src/vendor/mermaid'
+
+  const loadMermaidLibrary = async () => {
+    if (window.mermaid) return true
+    try {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = `${MERMAID_BASE_PATH}/mermaid.min.js`
+        script.onload = resolve
+        script.onerror = reject
+        document.head.appendChild(script)
+      })
+      return true
+    } catch (e) {
+      console.error('[MermaidRenderer] Failed to load mermaid.min.js:', e)
+      return false
+    }
+  }
+
+  const renderMermaid = async (doc = document) => {
+    if (!doc?.body) return
+    const nodes = Array.from(doc.querySelectorAll('.mermaid, pre code.language-mermaid'))
+    if (!nodes.length) return
+
+    const loaded = await loadMermaidLibrary()
+    if (!loaded || !window.mermaid) return
+
+    if (!mermaidInitialized) {
+      const isDark = style?.backgroundColor && !['#ffffff', '#fff', '#feffeb', '#fdf6e3'].includes(style.backgroundColor.toLowerCase())
+      window.mermaid.initialize({
+        startOnLoad: false,
+        theme: isDark ? 'dark' : 'default',
+        securityLevel: 'loose',
+        flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' }
+      })
+      mermaidInitialized = true
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]
+      if (node.classList.contains('mermaid-rendered')) continue
+      const target = node.tagName.toLowerCase() === 'code' ? node.parentElement : node
+      const code = node.getAttribute('data-mermaid') || node.textContent || ''
+      if (!code.trim()) continue
+
+      const id = `mermaid-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 5)}`
+      try {
+        const { svg } = await window.mermaid.render(id, code.trim())
+        const container = doc.createElement('div')
+        container.className = 'mermaid-container'
+        container.style.textAlign = 'center'
+        container.style.margin = '1.5em 0'
+        container.style.overflowX = 'auto'
+        container.innerHTML = svg
+        target.replaceWith(container)
+      } catch (err) {
+        console.warn('[MermaidRenderer] Error rendering diagram:', err)
+        node.classList.add('mermaid-rendered')
+      }
+    }
+  }
+
+  return { loadMermaidLibrary, renderMermaid }
+})()
+
+const renderMermaidInDocument = (doc) => MermaidRenderer.renderMermaid(doc)
 
 // get varible from url
 var urlParams = new URLSearchParams(window.location.search)
