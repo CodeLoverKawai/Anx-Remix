@@ -49,10 +49,12 @@ class Book {
   }
 
   String get coverFullPath {
+    if (coverPath.trim().isEmpty) return '';
     return getBasePath(coverPath);
   }
 
   String get fileFullPath {
+    if (filePath.trim().isEmpty) return '';
     return getBasePath(filePath);
   }
 

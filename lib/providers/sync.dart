@@ -813,7 +813,11 @@ class Sync extends _$Sync {
     final syncStatus = await ref.read(syncStatusProvider.future);
 
     Future<void> deleteLocalBook() async {
-      await io.File(getBasePath(book.filePath)).delete();
+      if (book.filePath.isNotEmpty && io.File(getBasePath(book.filePath)).existsSync()) {
+        try {
+          await io.File(getBasePath(book.filePath)).delete();
+        } catch (_) {}
+      }
     }
 
     Future<void> uploadBook() async {

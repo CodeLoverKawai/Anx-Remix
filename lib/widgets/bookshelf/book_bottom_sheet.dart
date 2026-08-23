@@ -55,8 +55,16 @@ class BookBottomSheet extends ConsumerWidget {
         updateTime: DateTime.now(),
       ));
       ref.read(bookListProvider.notifier).refresh();
-      File(book.fileFullPath).delete();
-      File(book.coverFullPath).delete();
+      if (book.fileFullPath.isNotEmpty && File(book.fileFullPath).existsSync()) {
+        try {
+          File(book.fileFullPath).deleteSync();
+        } catch (_) {}
+      }
+      if (book.coverFullPath.isNotEmpty && File(book.coverFullPath).existsSync()) {
+        try {
+          File(book.coverFullPath).deleteSync();
+        } catch (_) {}
+      }
     }
 
     void handleDetail(BuildContext context) {
