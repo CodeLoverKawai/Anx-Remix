@@ -1150,6 +1150,12 @@ class Reader {
         const overlayerObj = view.renderer?.getContents()?.find(x => x.index === index && x.overlayer)
         if (overlayerObj && overlayerObj.doc) {
           applyCodeHighlighting(style.codeHighlightTheme, overlayerObj.doc)
+          renderMathInDocument(overlayerObj.doc)
+        }
+      } else {
+        const overlayerObj = view.renderer?.getContents()?.find(x => x.index === index && x.overlayer)
+        if (overlayerObj && overlayerObj.doc) {
+          renderMathInDocument(overlayerObj.doc)
         }
       }
     })
@@ -1336,6 +1342,9 @@ class Reader {
       // console.log('Applying code highlighting to loaded document, theme:', style.codeHighlightTheme)
       applyCodeHighlighting(style.codeHighlightTheme, doc)
     }
+
+    // Apply LaTeX math rendering to newly loaded content
+    renderMathInDocument(doc)
   }
 
   #onRelocate({ detail }) {
@@ -2395,6 +2404,100 @@ const changeCodeHighlightTheme = (theme) => CodeHighlighter.changeTheme(theme)
 window.initCodeHighlighting = (theme) => {
   changeCodeHighlightTheme(theme)
 }
+
+/**
+ * MathRenderer Module
+ * Handles client-side LaTeX math formula rendering using KaTeX with AFFiNITe scientific macros.
+ */
+const MathRenderer = (() => {
+  let katexLoaded = false
+  let katexLoading = null
+  const KATEX_BASE_PATH = '/foliate-js/src/vendor/katex'
+  
+  const AFFINITE_KATEX_MACROS = {
+    "\\R": "\\mathbb{R}",
+    "\\N": "\\mathbb{N}",
+    "\\Z": "\\mathbb{Z}",
+    "\\Q": "\\mathbb{Q}",
+    "\\C": "\\mathbb{C}",
+    "\\K": "\\mathbb{K}",
+    "\\bm": "\\boldsymbol{#1}",
+    "\\vec": "\\mathbf{#1}",
+    "\\grad": "\\nabla",
+    "\\curl": "\\nabla \\times",
+    "\\div": "\\nabla \\cdot",
+    "\\laplacian": "\\nabla^2",
+    "\\diff": "\\frac{\\mathrm{d}#1}{\\mathrm{d}#2}",
+    "\\pdiff": "\\frac{\\partial #1}{\\partial #2}",
+    "\\d": "\\mathrm{d}",
+    "\\norm": "\\left\\|#1\\right\\|",
+    "\\abs": "\\left|#1\\right|",
+    "\\degree": "^{\\circ}",
+    "\\hbar": "\\hbar"
+  }
+
+  const loadKatexLibrary = async () => {
+    if (katexLoaded) return true
+    if (katexLoading) return katexLoading
+    
+    katexLoading = (async () => {
+      try {
+        await loadScript(`${KATEX_BASE_PATH}/katex.min.js`)
+        await loadScript(`${KATEX_BASE_PATH}/auto-render.min.js`)
+        katexLoaded = true
+        return true
+      } catch (err) {
+        console.error('[MathRenderer] Failed to load KaTeX:', err)
+        katexLoading = null
+        return false
+      }
+    })()
+    return katexLoading
+  }
+
+  const injectKatexCss = (doc) => {
+    if (!doc?.head) return
+    if (doc.getElementById('katex-style')) return
+    const link = doc.createElement('link')
+    link.id = 'katex-style'
+    link.rel = 'stylesheet'
+    link.href = new URL(`${KATEX_BASE_PATH}/katex.min.css`, window.location.origin).href
+    doc.head.appendChild(link)
+  }
+
+  const renderMath = async (doc = document) => {
+    if (!doc?.body) return
+    const textContent = doc.body.textContent || ''
+    if (!textContent.includes('$') && !textContent.includes('\\(') && !textContent.includes('\\[')) {
+      return
+    }
+
+    const loaded = await loadKatexLibrary()
+    if (!loaded || !window.renderMathInElement) return
+    
+    injectKatexCss(doc)
+    try {
+      window.renderMathInElement(doc.body, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '\\[', right: '\\]', display: true },
+          { left: '$', right: '$', display: false },
+          { left: '\\(', right: '\\)', display: false }
+        ],
+        macros: AFFINITE_KATEX_MACROS,
+        throwOnError: false,
+        errorColor: '#cc0000',
+        strict: false
+      })
+    } catch (e) {
+      console.warn('[MathRenderer] Error rendering math:', e)
+    }
+  }
+
+  return { loadKatexLibrary, renderMath }
+})()
+
+const renderMathInDocument = (doc) => MathRenderer.renderMath(doc)
 
 // get varible from url
 var urlParams = new URLSearchParams(window.location.search)

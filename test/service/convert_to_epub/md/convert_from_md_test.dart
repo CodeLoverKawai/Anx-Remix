@@ -124,15 +124,40 @@ void main() {
 
 1. **Quadratic Formula**:
    \$\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$
+2. **Pythagorean Theorem**:
+   \$\$a^2 + b^2 = c^2\$\$
 ''';
       final xhtml = markdownToXhtml(md);
       expect(xhtml, contains('<table>'));
       expect(xhtml, contains('<th>Method</th>'));
       expect(xhtml, contains('<strong>Visual Eq</strong>'));
       expect(xhtml, contains('<code>/greq</code>'));
-      expect(xhtml, contains('<span class="math-inline">\\square</span>'));
+      expect(xhtml, contains('<span class="math-inline">\$\\square\$</span>'));
       expect(xhtml, contains('<div class="math-display">'));
       expect(xhtml, contains('x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'));
+      expect(xhtml, contains('a^2 + b^2 = c^2'));
+      // Verify both items are inside the same ordered list
+      expect(xhtml.indexOf('Quadratic Formula') < xhtml.indexOf('Pythagorean Theorem'), isTrue);
+    });
+
+    test('markdownToXhtml converts GitHub Alerts and Checklists correctly', () {
+      const md = '''> [!NOTE]
+> This is a key note.
+
+> [!WARNING]
+> Watch out for edge cases.
+
+- [ ] Unfinished task
+- [x] Completed task
+''';
+      final xhtml = markdownToXhtml(md);
+      expect(xhtml, contains('<div class="markdown-alert markdown-alert-note">'));
+      expect(xhtml, contains('<p class="markdown-alert-title">NOTE</p>'));
+      expect(xhtml, contains('<div class="markdown-alert markdown-alert-warning">'));
+      expect(xhtml, contains('<p class="markdown-alert-title">WARNING</p>'));
+      expect(xhtml, contains('class="task-list-item"'));
+      expect(xhtml, contains('type="checkbox"'));
+      expect(xhtml, contains('checked="checked"'));
     });
 
     test('markdownToXhtml handles empty content gracefully', () {

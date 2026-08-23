@@ -112,19 +112,49 @@ class Server {
         },
       );
     } else if (uriPath.startsWith('/foliate-js/')) {
+      final relativeAssetPath = 'assets/foliate-js/${uriPath.substring(12)}';
       if (uriPath.endsWith('.epub')) {
-        final file =
-            await rootBundle.load('assets/foliate-js/${uriPath.substring(12)}');
+        final file = await rootBundle.load(relativeAssetPath);
         return shelf.Response.ok(
           file.buffer.asUint8List(),
           headers: {
             'Content-Type': 'application/epub+zip',
-            'Access-Control-Allow-Origin': '*', // Add this line
+            'Access-Control-Allow-Origin': '*',
+          },
+        );
+      } else if (uriPath.endsWith('.woff2')) {
+        final file = await rootBundle.load(relativeAssetPath);
+        return shelf.Response.ok(
+          file.buffer.asUint8List(),
+          headers: {
+            'Content-Type': 'font/woff2',
+            'Access-Control-Allow-Origin': '*',
+            'cache-control': 'public, max-age=31536000',
+          },
+        );
+      } else if (uriPath.endsWith('.woff')) {
+        final file = await rootBundle.load(relativeAssetPath);
+        return shelf.Response.ok(
+          file.buffer.asUint8List(),
+          headers: {
+            'Content-Type': 'font/woff',
+            'Access-Control-Allow-Origin': '*',
+            'cache-control': 'public, max-age=31536000',
+          },
+        );
+      } else if (uriPath.endsWith('.ttf')) {
+        final file = await rootBundle.load(relativeAssetPath);
+        return shelf.Response.ok(
+          file.buffer.asUint8List(),
+          headers: {
+            'Content-Type': 'font/ttf',
+            'Access-Control-Allow-Origin': '*',
+            'cache-control': 'public, max-age=31536000',
           },
         );
       }
-      String content =
-          await _loadAsset('assets/foliate-js/${uriPath.substring(12)}');
+
+      String content = await _loadAsset(relativeAssetPath);
 
       // Determine content type based on file extension
       String contentType;
@@ -144,6 +174,7 @@ class Server {
         content,
         headers: {
           'Content-Type': contentType,
+          'Access-Control-Allow-Origin': '*',
         },
       );
     } else if (uriPath.startsWith('/bgimg/')) {

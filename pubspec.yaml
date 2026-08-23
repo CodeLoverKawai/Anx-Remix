@@ -189,6 +189,8 @@ flutter:
     - assets/foliate-js/src/vendor/prism/
     - assets/foliate-js/src/vendor/prism/components/
     - assets/foliate-js/src/vendor/prism/themes/
+    - assets/foliate-js/src/vendor/katex/
+    - assets/foliate-js/src/vendor/katex/fonts/
     - assets/images/
     - assets/images/book_share/
     - assets/images/bgimg/

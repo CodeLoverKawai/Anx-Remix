@@ -129,22 +129,73 @@ pre code {
 }
 blockquote {
   margin: 1em 0;
-  padding-left: 1em;
+  padding: 0.5em 1em;
   border-left: 4px solid rgba(128, 128, 128, 0.4);
-  opacity: 0.85;
+  background-color: rgba(128, 128, 128, 0.05);
+  border-radius: 0 6px 6px 0;
+}
+.markdown-alert {
+  margin: 1.2em 0;
+  padding: 0.8em 1em;
+  border-left: 4px solid #0969da;
+  background-color: rgba(9, 105, 218, 0.08);
+  border-radius: 0 6px 6px 0;
+}
+.markdown-alert-title {
+  font-weight: bold;
+  margin-top: 0;
+  margin-bottom: 0.4em;
+}
+.markdown-alert-note {
+  border-left-color: #218bff;
+  background-color: rgba(33, 139, 255, 0.08);
+}
+.markdown-alert-note .markdown-alert-title {
+  color: #218bff;
+}
+.markdown-alert-tip {
+  border-left-color: #2da44e;
+  background-color: rgba(45, 164, 78, 0.08);
+}
+.markdown-alert-tip .markdown-alert-title {
+  color: #2da44e;
+}
+.markdown-alert-important {
+  border-left-color: #8250df;
+  background-color: rgba(130, 80, 223, 0.08);
+}
+.markdown-alert-important .markdown-alert-title {
+  color: #8250df;
+}
+.markdown-alert-warning {
+  border-left-color: #d97706;
+  background-color: rgba(217, 119, 6, 0.08);
+}
+.markdown-alert-warning .markdown-alert-title {
+  color: #d97706;
+}
+.markdown-alert-caution {
+  border-left-color: #cf222e;
+  background-color: rgba(207, 34, 46, 0.08);
+}
+.markdown-alert-caution .markdown-alert-title {
+  color: #cf222e;
 }
 table {
   border-collapse: collapse;
   width: 100%;
-  margin: 1em 0;
+  margin: 1.2em 0;
+  overflow-x: auto;
+  display: table;
 }
 th, td {
-  border: 1px solid rgba(128, 128, 128, 0.3);
+  border: 1px solid rgba(128, 128, 128, 0.35);
   padding: 8px 12px;
   text-align: left;
+  vertical-align: top;
 }
 th {
-  background-color: rgba(128, 128, 128, 0.1);
+  background-color: rgba(128, 128, 128, 0.15);
   font-weight: bold;
 }
 tr:nth-child(even) {
@@ -159,6 +210,21 @@ hr {
 img {
   max-width: 100%;
   height: auto;
+}
+.math-display {
+  margin: 1.2em 0;
+  text-align: center;
+  overflow-x: auto;
+  font-size: 1.1em;
+}
+.math-inline {
+  font-size: 1.05em;
+}
+.task-list-item {
+  list-style-type: none;
+}
+.task-list-item input[type="checkbox"] {
+  margin-right: 0.5em;
 }
 ''');
   // xhtml

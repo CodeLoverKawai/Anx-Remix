@@ -126,7 +126,7 @@ String _renderInline(String text) {
   processed = processed.replaceAllMapped(RegExp(r'(?<!\\)\$([^\$\n]+?)(?<!\\)\$'), (match) {
     final math = match.group(1)!;
     final token = '@@@INLINEMATH${mathSpans.length}@@@';
-    mathSpans.add('<span class="math-inline">${_escapeXml(math)}</span>');
+    mathSpans.add('<span class="math-inline">\$$math\$</span>');
     return token;
   });
 
@@ -215,7 +215,7 @@ String markdownToXhtml(String markdown) {
       if (trimmed.endsWith(r'$$') && trimmed.length > 4) {
         // Single-line display math
         final mathContent = trimmed.substring(2, trimmed.length - 2).trim();
-        buffer.writeln('<div class="math-display">${_escapeXml(mathContent)}</div>');
+        buffer.writeln('<div class="math-display">\$\$$mathContent\$\$</div>');
         i++;
         continue;
       } else {
@@ -236,13 +236,13 @@ String markdownToXhtml(String markdown) {
           }
           i++; // skip closing $$
         }
-        final mathContent = _escapeXml(mathLines.join('\n').trim());
-        buffer.writeln('<div class="math-display">$mathContent</div>');
+        final mathContent = mathLines.join('\n').trim();
+        buffer.writeln('<div class="math-display">\$\$\n$mathContent\n\$\$</div>');
         continue;
       }
     }
 
-    // 4. Blockquotes (> ...)
+    // 4. Blockquotes (> ...) & GitHub Alerts
     if (trimmed.startsWith('>')) {
       final quoteLines = <String>[];
       while (i < lines.length && lines[i].trim().startsWith('>')) {
@@ -255,8 +255,25 @@ String markdownToXhtml(String markdown) {
         quoteLines.add(qLine);
         i++;
       }
-      final quoteContent = quoteLines.map(_renderInline).join('<br/>');
-      buffer.writeln('<blockquote><p>$quoteContent</p></blockquote>');
+
+      final firstLine = quoteLines.isNotEmpty ? quoteLines.first.trim() : '';
+      final alertMatch = RegExp(r'^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]', caseSensitive: false).firstMatch(firstLine);
+
+      if (alertMatch != null) {
+        final alertType = alertMatch.group(1)!.toLowerCase();
+        final alertTitle = alertMatch.group(1)!.toUpperCase();
+        final remainingLines = quoteLines.sublist(1);
+        final alertBody = remainingLines.map(_renderInline).join('<br/>');
+        buffer.writeln('<div class="markdown-alert markdown-alert-$alertType">');
+        buffer.writeln('  <p class="markdown-alert-title">$alertTitle</p>');
+        if (alertBody.isNotEmpty) {
+          buffer.writeln('  <p>$alertBody</p>');
+        }
+        buffer.writeln('</div>');
+      } else {
+        final quoteContent = quoteLines.map(_renderInline).join('<br/>');
+        buffer.writeln('<blockquote><p>$quoteContent</p></blockquote>');
+      }
       continue;
     }
 
@@ -318,13 +335,51 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 7. Unordered Lists (- , * , + )
+    // 7. Unordered Lists (- , * , + ) & Checklists
     if (RegExp(r'^\s*[-*+]\s+(.+)$').hasMatch(line)) {
       buffer.writeln('<ul>');
-      while (i < lines.length && RegExp(r'^\s*[-*+]\s+(.+)$').hasMatch(lines[i])) {
-        final match = RegExp(r'^\s*[-*+]\s+(.+)$').firstMatch(lines[i])!;
-        buffer.writeln('  <li>${_renderInline(match.group(1)!)}</li>');
-        i++;
+      while (i < lines.length &&
+          (RegExp(r'^\s*[-*+]\s+(.+)$').hasMatch(lines[i]) ||
+              lines[i].startsWith('   ') ||
+              lines[i].startsWith('  ') ||
+              lines[i].startsWith('\t'))) {
+        if (RegExp(r'^\s*[-*+]\s+(.+)$').hasMatch(lines[i])) {
+          final match = RegExp(r'^\s*[-*+]\s+(.+)$').firstMatch(lines[i])!;
+          var itemText = match.group(1)!;
+          var isTaskItem = false;
+          var isChecked = false;
+          if (itemText.startsWith('[ ] ')) {
+            isTaskItem = true;
+            itemText = itemText.substring(4);
+          } else if (itemText.startsWith('[x] ') || itemText.startsWith('[X] ')) {
+            isTaskItem = true;
+            isChecked = true;
+            itemText = itemText.substring(4);
+          }
+          i++;
+          final itemChildren = <String>[];
+          while (i < lines.length &&
+              !RegExp(r'^\s*[-*+]\s+').hasMatch(lines[i]) &&
+              !RegExp(r'^\s*\d+\.\s+').hasMatch(lines[i]) &&
+              !RegExp(r'^#{1,6}\s+').hasMatch(lines[i].trim()) &&
+              (lines[i].startsWith('  ') || lines[i].startsWith('\t') || lines[i].trim().startsWith(r'$$'))) {
+            itemChildren.add(lines[i].trim());
+            i++;
+          }
+          final renderedItem = _renderInline(itemText);
+          final taskPrefix = isTaskItem
+              ? '<input type="checkbox"${isChecked ? ' checked="checked"' : ''} disabled="disabled"/> '
+              : '';
+          final liClass = isTaskItem ? ' class="task-list-item"' : '';
+          if (itemChildren.isEmpty) {
+            buffer.writeln('  <li$liClass>$taskPrefix$renderedItem</li>');
+          } else {
+            final renderedChildren = markdownToXhtml(itemChildren.join('\n'));
+            buffer.writeln('  <li$liClass>$taskPrefix$renderedItem<br/>$renderedChildren</li>');
+          }
+        } else {
+          i++;
+        }
       }
       buffer.writeln('</ul>');
       continue;
@@ -333,10 +388,34 @@ String markdownToXhtml(String markdown) {
     // 8. Ordered Lists (1. , 2. )
     if (RegExp(r'^\s*\d+\.\s+(.+)$').hasMatch(line)) {
       buffer.writeln('<ol>');
-      while (i < lines.length && RegExp(r'^\s*\d+\.\s+(.+)$').hasMatch(lines[i])) {
-        final match = RegExp(r'^\s*\d+\.\s+(.+)$').firstMatch(lines[i])!;
-        buffer.writeln('  <li>${_renderInline(match.group(1)!)}</li>');
-        i++;
+      while (i < lines.length &&
+          (RegExp(r'^\s*\d+\.\s+(.+)$').hasMatch(lines[i]) ||
+              lines[i].startsWith('   ') ||
+              lines[i].startsWith('  ') ||
+              lines[i].startsWith('\t'))) {
+        if (RegExp(r'^\s*\d+\.\s+(.+)$').hasMatch(lines[i])) {
+          final match = RegExp(r'^\s*\d+\.\s+(.+)$').firstMatch(lines[i])!;
+          final itemText = match.group(1)!;
+          i++;
+          final itemChildren = <String>[];
+          while (i < lines.length &&
+              !RegExp(r'^\s*\d+\.\s+').hasMatch(lines[i]) &&
+              !RegExp(r'^\s*[-*+]\s+').hasMatch(lines[i]) &&
+              !RegExp(r'^#{1,6}\s+').hasMatch(lines[i].trim()) &&
+              (lines[i].startsWith('  ') || lines[i].startsWith('\t') || lines[i].trim().startsWith(r'$$'))) {
+            itemChildren.add(lines[i].trim());
+            i++;
+          }
+          final renderedItem = _renderInline(itemText);
+          if (itemChildren.isEmpty) {
+            buffer.writeln('  <li>$renderedItem</li>');
+          } else {
+            final renderedChildren = markdownToXhtml(itemChildren.join('\n'));
+            buffer.writeln('  <li>$renderedItem<br/>$renderedChildren</li>');
+          }
+        } else {
+          i++;
+        }
       }
       buffer.writeln('</ol>');
       continue;
