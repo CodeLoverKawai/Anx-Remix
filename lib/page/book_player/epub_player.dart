@@ -82,6 +82,7 @@ class EpubPlayer extends ConsumerStatefulWidget {
 class EpubPlayerState extends ConsumerState<EpubPlayer>
     with TickerProviderStateMixin {
   late InAppWebViewController webViewController;
+  bool _isWebViewReady = false;
   late ContextMenu contextMenu;
   String cfi = '';
   double percentage = 0.0;
@@ -322,10 +323,13 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
   }
 
   void _clearSearchHighlights() {
-    webViewController.evaluateJavascript(source: "clearSearch()");
+    if (_isWebViewReady) {
+      webViewController.evaluateJavascript(source: "clearSearch()");
+    }
   }
 
   Future<void> initTts({String? fromCfi}) async {
+    if (!_isWebViewReady) return;
     if (fromCfi != null && fromCfi.isNotEmpty) {
       await webViewController.evaluateJavascript(
           source: "window.ttsFromCfi('$fromCfi')");
@@ -334,26 +338,44 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     }
   }
 
-  void ttsStop() => webViewController.evaluateJavascript(source: "ttsStop()");
+  void ttsStop() {
+    if (_isWebViewReady) {
+      webViewController.evaluateJavascript(source: "ttsStop()");
+    }
+  }
 
-  Future<String> ttsNext() async => (await webViewController
-          .callAsyncJavaScript(functionBody: "return await ttsNext()"))
-      ?.value ?? '';
+  Future<String> ttsNext() async {
+    if (!_isWebViewReady) return '';
+    return (await webViewController
+            .callAsyncJavaScript(functionBody: "return await ttsNext()"))
+        ?.value ?? '';
+  }
 
-  Future<String> ttsPrev() async => (await webViewController
-          .callAsyncJavaScript(functionBody: "return await ttsPrev()"))
-      ?.value ?? '';
+  Future<String> ttsPrev() async {
+    if (!_isWebViewReady) return '';
+    return (await webViewController
+            .callAsyncJavaScript(functionBody: "return await ttsPrev()"))
+        ?.value ?? '';
+  }
 
-  Future<String> ttsPrevSection() async => (await webViewController
-          .callAsyncJavaScript(functionBody: "return await ttsPrevSection()"))
-      ?.value ?? '';
+  Future<String> ttsPrevSection() async {
+    if (!_isWebViewReady) return '';
+    return (await webViewController
+            .callAsyncJavaScript(functionBody: "return await ttsPrevSection()"))
+        ?.value ?? '';
+  }
 
-  Future<String> ttsNextSection() async => (await webViewController
-          .callAsyncJavaScript(functionBody: "return await ttsNextSection()"))
-      ?.value ?? '';
+  Future<String> ttsNextSection() async {
+    if (!_isWebViewReady) return '';
+    return (await webViewController
+            .callAsyncJavaScript(functionBody: "return await ttsNextSection()"))
+        ?.value ?? '';
+  }
 
-  Future<String> ttsPrepare() async =>
-      (await webViewController.evaluateJavascript(source: "ttsPrepare()")) ?? '';
+  Future<String> ttsPrepare() async {
+    if (!_isWebViewReady) return '';
+    return (await webViewController.evaluateJavascript(source: "ttsPrepare()")) ?? '';
+  }
 
   TtsSentence? _parseTtsSentence(dynamic value) {
     if (value is Map<dynamic, dynamic>) {
@@ -888,6 +910,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
       await InAppWebViewController.setWebContentsDebuggingEnabled(true);
     }
     webViewController = controller;
+    _isWebViewReady = true;
     setHandler(controller);
     _registerChapterContentBridge();
 

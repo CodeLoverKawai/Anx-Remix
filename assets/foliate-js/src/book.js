@@ -2619,7 +2619,18 @@ const MermaidRenderer = (() => {
         startOnLoad: false,
         theme: isDark ? 'dark' : 'default',
         securityLevel: 'loose',
-        flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' }
+        flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+        themeVariables: {
+          darkMode: isDark,
+          background: isDark ? '#141414' : '#ffffff',
+          primaryColor: isDark ? '#232936' : '#e8f0fe',
+          primaryTextColor: isDark ? '#f0f4f8' : '#1e293b',
+          primaryBorderColor: isDark ? '#50607a' : '#94a3b8',
+          lineColor: isDark ? '#8197b8' : '#475569',
+          textColor: isDark ? '#f0f4f8' : '#1e293b',
+          edgeLabelBackground: isDark ? '#1e2330' : '#f1f5f9',
+          fontSize: '15px'
+        }
       })
       mermaidInitialized = true
     }
