@@ -1,0 +1,123 @@
+import 'package:anx_reader/service/convert_to_epub/md/convert_from_md.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('Markdown Converter - Frontmatter Extraction', () {
+    test('extractFrontmatter parses YAML frontmatter correctly', () {
+      const input = '''---
+title: My Markdown Book
+author: Alice Developer
+description: A great test book
+---
+# Chapter 1
+Hello world!''';
+
+      final result = extractFrontmatter(input);
+      expect(result.metadata['title'], 'My Markdown Book');
+      expect(result.metadata['author'], 'Alice Developer');
+      expect(result.metadata['description'], 'A great test book');
+      expect(result.body.trim(), '# Chapter 1\nHello world!');
+    });
+
+    test('extractFrontmatter handles markdown without frontmatter', () {
+      const input = '''# Plain Markdown
+Just regular content without frontmatter.''';
+
+      final result = extractFrontmatter(input);
+      expect(result.metadata.isEmpty, isTrue);
+      expect(result.body, input);
+    });
+  });
+
+  group('Markdown Converter - Section Splitting & TOC', () {
+    test('buildMarkdownSections splits by headings with appropriate levels', () {
+      const body = '''Intro paragraph before any chapter.
+
+# Chapter 1: Introduction
+Text in chapter 1.
+
+## Section 1.1: Details
+Sub-details here.
+
+# Chapter 2: Summary
+Final text.''';
+
+      final sections = buildMarkdownSections(body, 'Fallback Title');
+      expect(sections.length, 4);
+      expect(sections[0].title, '');
+      expect(sections[0].content, contains('Intro paragraph'));
+      expect(sections[1].title, 'Chapter 1: Introduction');
+      expect(sections[1].level, 1);
+      expect(sections[2].title, 'Section 1.1: Details');
+      expect(sections[2].level, 2);
+      expect(sections[3].title, 'Chapter 2: Summary');
+      expect(sections[3].level, 1);
+    });
+
+    test('buildMarkdownSections creates single section when no headings exist', () {
+      const body = 'Just a continuous text document without any headings.';
+      final sections = buildMarkdownSections(body, 'Single Doc');
+      expect(sections.length, 1);
+      expect(sections[0].title, 'Single Doc');
+      expect(sections[0].level, 1);
+      expect(sections[0].content, contains('Just a continuous text'));
+    });
+  });
+
+  group('Markdown Converter - Markdown to XHTML', () {
+    test('markdownToXhtml converts formatting, code blocks, quotes, lists, and tables', () {
+      const md = '''Paragraph with **bold**, *italic*, ~~strikethrough~~, and `inline code`.
+
+```dart
+void main() {
+  print("Hello <world> & all");
+}
+```
+
+> Blockquote line 1
+> Blockquote line 2
+
+- Item 1
+- Item 2
+
+1. First
+2. Second
+
+| Header 1 | Header 2 |
+|---|---|
+| Cell 1 | Cell 2 |
+
+---
+''';
+
+      final xhtml = markdownToXhtml(md);
+      expect(xhtml, contains('<strong>bold</strong>'));
+      expect(xhtml, contains('<em>italic</em>'));
+      expect(xhtml, contains('<del>strikethrough</del>'));
+      expect(xhtml, contains('<code>inline code</code>'));
+      expect(xhtml, contains('<pre><code>'));
+      expect(xhtml, contains('&lt;world&gt; &amp; all'));
+      expect(xhtml, contains('<blockquote>'));
+      expect(xhtml, contains('<ul>'));
+      expect(xhtml, contains('<li>Item 1</li>'));
+      expect(xhtml, contains('<ol>'));
+      expect(xhtml, contains('<li>First</li>'));
+      expect(xhtml, contains('<table>'));
+      expect(xhtml, contains('<th>Header 1</th>'));
+      expect(xhtml, contains('<td>Cell 1</td>'));
+      expect(xhtml, contains('<hr/>'));
+    });
+
+    test('markdownToXhtml converts links and images accurately', () {
+      const md = 'Check [Flutter Docs](https://flutter.dev) and ![Logo](https://example.com/logo.png)';
+      final xhtml = markdownToXhtml(md);
+      expect(xhtml, contains('<a href="https://flutter.dev">Flutter Docs</a>'));
+      expect(xhtml, contains('<img alt="Logo" src="https://example.com/logo.png"/>'));
+    });
+
+    test('markdownToXhtml handles empty content gracefully', () {
+      expect(markdownToXhtml('   '), '');
+      expect(markdownToXhtml(''), '');
+    });
+  });
+}

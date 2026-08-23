@@ -17,6 +17,7 @@ import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/providers/iap.dart';
 import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/providers/toc_search.dart';
+import 'package:anx_reader/service/convert_to_epub/md/convert_from_md.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/service/md5_service.dart';
 import 'package:anx_reader/utils/webView/anx_headless_webview.dart';
@@ -37,7 +38,16 @@ import 'package:path/path.dart' as path;
 import 'book_player/book_player_server.dart';
 
 AnxHeadlessWebView? headlessInAppWebView;
-final allowBookExtensions = ["epub", "mobi", "azw3", "fb2", "txt", "pdf"];
+final allowBookExtensions = [
+  "epub",
+  "mobi",
+  "azw3",
+  "fb2",
+  "txt",
+  "pdf",
+  "md",
+  "markdown",
+];
 
 /// import book list and **delete file**
 void importBookList(List<File> fileList, BuildContext context, WidgetRef ref) {
@@ -409,8 +419,13 @@ void _showImportDialog(
 Future<void> importBook(File file, WidgetRef ref) async {
   String? md5 = await MD5Service.calculateFileMd5(file.path);
 
-  if (file.path.split('.').last == 'txt') {
+  final ext = file.path.split('.').last.toLowerCase();
+  if (ext == 'txt') {
     final tempFile = await convertFromTxt(file);
+    file.deleteSync();
+    file = tempFile;
+  } else if (ext == 'md' || ext == 'markdown') {
+    final tempFile = await convertFromMd(file);
     file.deleteSync();
     file = tempFile;
   }

@@ -20,8 +20,9 @@ Future<File> createEpub(
   String titleString,
   String authorString,
   // List<String> chapters,
-  List<Section> sections,
-) async {
+  List<Section> sections, {
+  bool isHtmlContent = false,
+}) async {
   // create epub
   final cacheDir = await getAnxTempDir();
   final epubDir = Directory('${cacheDir.path}/$titleString');
@@ -104,7 +105,60 @@ Future<File> createEpub(
   final styleFile = File('${oebpsDir.path}/style.css');
   styleFile.createSync();
   styleFile.writeAsStringSync('''body {
-
+  font-family: inherit;
+  margin: 0;
+  padding: 0;
+}
+pre {
+  background-color: rgba(128, 128, 128, 0.15);
+  border-radius: 6px;
+  padding: 12px;
+  overflow-x: auto;
+  font-family: monospace;
+}
+code {
+  background-color: rgba(128, 128, 128, 0.15);
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 0.9em;
+}
+pre code {
+  background-color: transparent;
+  padding: 0;
+}
+blockquote {
+  margin: 1em 0;
+  padding-left: 1em;
+  border-left: 4px solid rgba(128, 128, 128, 0.4);
+  opacity: 0.85;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1em 0;
+}
+th, td {
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  padding: 8px 12px;
+  text-align: left;
+}
+th {
+  background-color: rgba(128, 128, 128, 0.1);
+  font-weight: bold;
+}
+tr:nth-child(even) {
+  background-color: rgba(128, 128, 128, 0.05);
+}
+hr {
+  border: 0;
+  height: 1px;
+  background: rgba(128, 128, 128, 0.3);
+  margin: 2em 0;
+}
+img {
+  max-width: 100%;
+  height: auto;
 }
 ''');
   // xhtml
@@ -122,19 +176,24 @@ Future<File> createEpub(
         ? ''
         : '    <h$level>${_escapeXml(rawTitle)}</h$level>';
 
-    final paragraphLines = content
-        .split('\n')
-        .map((e) => e.trim())
-        .where((line) => line.isNotEmpty)
-        .map((line) => '    <p>${_escapeXml(line)}</p>')
-        .toList();
-
     final bodyBuffer = StringBuffer();
     if (heading.isNotEmpty) {
       bodyBuffer.writeln(heading);
     }
-    for (final line in paragraphLines) {
-      bodyBuffer.writeln(line);
+
+    if (isHtmlContent) {
+      bodyBuffer.writeln(content);
+    } else {
+      final paragraphLines = content
+          .split('\n')
+          .map((e) => e.trim())
+          .where((line) => line.isNotEmpty)
+          .map((line) => '    <p>${_escapeXml(line)}</p>')
+          .toList();
+
+      for (final line in paragraphLines) {
+        bodyBuffer.writeln(line);
+      }
     }
 
     final bodyContent = bodyBuffer.toString().trimRight();
