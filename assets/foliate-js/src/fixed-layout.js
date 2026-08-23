@@ -41,6 +41,10 @@ export class FixedLayout extends HTMLElement {
     #right
     #center
     #side
+    #zoom = 1.0
+    #panX = 0
+    #panY = 0
+
     constructor() {
         super()
 
@@ -52,10 +56,111 @@ export class FixedLayout extends HTMLElement {
             display: flex;
             justify-content: center;
             align-items: center;
+            overflow: hidden;
+            touch-action: none;
         }`)
 
         this.#observer.observe(this)
+        this.#initZoomEvents(this)
     }
+
+    #initZoomEvents(target) {
+        let isDragging = false
+        let startX = 0, startY = 0
+        let initialPanX = 0, initialPanY = 0
+        let lastTouchDist = 0
+
+        target.addEventListener('wheel', e => {
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault()
+                const delta = -e.deltaY
+                const zoomFactor = delta > 0 ? 1.15 : 0.85
+                const newZoom = Math.min(Math.max(this.#zoom * zoomFactor, 1.0), 4.0)
+                if (newZoom !== this.#zoom) {
+                    this.#zoom = newZoom
+                    if (this.#zoom <= 1.0) {
+                        this.#panX = 0
+                        this.#panY = 0
+                    }
+                    this.#render()
+                }
+            }
+        }, { passive: false })
+
+        target.addEventListener('dblclick', e => {
+            if (this.#zoom > 1.05) {
+                this.#zoom = 1.0
+                this.#panX = 0
+                this.#panY = 0
+            } else {
+                this.#zoom = 2.0
+            }
+            this.#render()
+        })
+
+        target.addEventListener('pointerdown', e => {
+            if (this.#zoom > 1.0 && e.button === 0) {
+                isDragging = true
+                startX = e.clientX
+                startY = e.clientY
+                initialPanX = this.#panX
+                initialPanY = this.#panY
+                target.setPointerCapture?.(e.pointerId)
+            }
+        })
+
+        target.addEventListener('pointermove', e => {
+            if (isDragging && this.#zoom > 1.0) {
+                this.#panX = initialPanX + (e.clientX - startX)
+                this.#panY = initialPanY + (e.clientY - startY)
+                this.#render()
+            }
+        })
+
+        target.addEventListener('pointerup', e => {
+            isDragging = false
+            try { target.releasePointerCapture?.(e.pointerId) } catch (_) {}
+        })
+
+        target.addEventListener('pointercancel', () => {
+            isDragging = false
+        })
+
+        target.addEventListener('touchstart', e => {
+            if (e.touches.length === 2) {
+                const t1 = e.touches[0]
+                const t2 = e.touches[1]
+                lastTouchDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)
+            }
+        }, { passive: true })
+
+        target.addEventListener('touchmove', e => {
+            if (e.touches.length === 2) {
+                e.preventDefault()
+                const t1 = e.touches[0]
+                const t2 = e.touches[1]
+                const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)
+                if (lastTouchDist > 0) {
+                    const factor = dist / lastTouchDist
+                    const newZoom = Math.min(Math.max(this.#zoom * factor, 1.0), 4.0)
+                    this.#zoom = newZoom
+                    if (this.#zoom <= 1.0) {
+                        this.#panX = 0
+                        this.#panY = 0
+                    }
+                    this.#render()
+                }
+                lastTouchDist = dist
+            }
+        }, { passive: false })
+
+        target.addEventListener('touchend', e => {
+            if (e.touches.length < 2) {
+                lastTouchDist = 0
+            }
+        }, { passive: true })
+    }
+
     async #createFrame(position, { index, src }) {
         const element = document.createElement('div')
         const iframe = document.createElement('iframe')
@@ -65,8 +170,6 @@ export class FixedLayout extends HTMLElement {
             display: 'none',
             overflow: 'hidden',
         })
-        // `allow-scripts` is needed for events because of WebKit bug
-        // https://bugs.webkit.org/show_bug.cgi?id=218086
         iframe.setAttribute('sandbox', 'allow-same-origin allow-scripts')
         iframe.setAttribute('scrolling', 'no')
         iframe.setAttribute('part', 'filter')
@@ -77,6 +180,7 @@ export class FixedLayout extends HTMLElement {
                 iframe.removeEventListener('load', onload)
                 const doc = iframe.contentDocument
                 doc.position = position
+                this.#initZoomEvents(doc)
                 this.dispatchEvent(new CustomEvent('load', { detail: { doc, index } }))
                 const { width, height } = getViewport(doc, this.defaultViewport)
                 resolve({
@@ -113,19 +217,21 @@ export class FixedLayout extends HTMLElement {
 
         const transform = frame => {
             const { element, iframe, width, height, blank } = frame
-            iframe.contentDocument.scale = scale
+            const finalScale = scale * this.#zoom
+            iframe.contentDocument.scale = finalScale
             Object.assign(iframe.style, {
                 width: `${width}px`,
                 height: `${height}px`,
-                transform: `scale(${scale})`,
+                transform: `translate(${this.#panX}px, ${this.#panY}px) scale(${finalScale})`,
                 transformOrigin: 'top left',
                 display: blank ? 'none' : 'block',
             })
             Object.assign(element.style, {
-                width: `${(width ?? blankWidth) * scale}px`,
-                height: `${(height ?? blankHeight) * scale}px`,
-                overflow: 'hidden',
+                width: `${(width ?? blankWidth) * finalScale}px`,
+                height: `${(height ?? blankHeight) * finalScale}px`,
+                overflow: 'visible',
                 display: 'block',
+                cursor: this.#zoom > 1.0 ? 'grab' : 'default',
             })
             if (portrait && frame !== target) {
                 element.style.display = 'none'
@@ -139,6 +245,9 @@ export class FixedLayout extends HTMLElement {
         }
     }
     async #showSpread({ left, right, center, side }) {
+        this.#zoom = 1.0
+        this.#panX = 0
+        this.#panY = 0
         this.#root.replaceChildren()
         this.#left = null
         this.#right = null

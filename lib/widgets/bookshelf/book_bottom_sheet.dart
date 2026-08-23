@@ -268,6 +268,38 @@ class BookBottomSheet extends ConsumerWidget {
             L10n.of(context).bookBottomSheetReplaceFailed(e.toString()));
       }
     }
+
+    Future<void> handleExport(BuildContext context) async {
+      if (book.fileFullPath.isEmpty || !File(book.fileFullPath).existsSync()) {
+        AnxToast.show(L10n.of(context).bookDeleted);
+        return;
+      }
+
+      final ext = p.extension(book.fileFullPath).replaceAll('.', '');
+      final sanitizedTitle = book.title
+          .replaceAll(RegExp(r'[<>:"/\\|?*]'), '_')
+          .replaceAll('\n', '')
+          .replaceAll('\r', '')
+          .trim();
+      final defaultFileName = '$sanitizedTitle.$ext';
+
+      try {
+        final savePath = await FilePicker.platform.saveFile(
+          dialogTitle: L10n.of(context).exportAndImportExport,
+          fileName: defaultFileName,
+          type: FileType.any,
+        );
+
+        if (savePath != null && savePath.isNotEmpty) {
+          final targetPath = p.extension(savePath).isEmpty ? '$savePath.$ext' : savePath;
+          await File(book.fileFullPath).copy(targetPath);
+          AnxToast.show(L10n.of(context).exportTo(targetPath));
+        }
+      } catch (e) {
+        AnxToast.show(e.toString());
+      }
+    }
+
     final actions = [
       {
         "icon": Icons.visibility_off,
@@ -276,6 +308,11 @@ class BookBottomSheet extends ConsumerWidget {
           Navigator.pop(context);
           pushToReadingPage(ref, context, book, isIncognito: true);
         }
+      },
+      {
+        "icon": EvaIcons.download,
+        "text": L10n.of(context).exportAndImportExport,
+        "onTap": () => handleExport(context)
       },
       {
         "icon": EvaIcons.share,

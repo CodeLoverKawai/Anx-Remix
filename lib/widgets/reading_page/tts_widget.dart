@@ -30,16 +30,12 @@ class _TtsWidgetState extends State<TtsWidget> {
 
   @override
   void initState() {
-    if (TtsHandler().ttsStateNotifier.value != TtsStateEnum.playing) {
-      TtsHandler()
-          .init(
+    if (TtsHandler().ttsStateNotifier.value == TtsStateEnum.stopped) {
+      TtsHandler().init(
         widget.epubPlayerKey.currentState!.initTts,
         widget.epubPlayerKey.currentState!.ttsNext,
         widget.epubPlayerKey.currentState!.ttsPrev,
-      )
-          .then((value) {
-        audioHandler.play();
-      });
+      );
     }
 
     super.initState();

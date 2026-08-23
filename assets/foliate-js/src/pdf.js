@@ -40,6 +40,9 @@ const textLayerBuilderCSS = `
   forced-color-adjust: none;
   transform-origin: 0 0;
   z-index: 2;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  pointer-events: auto !important;
 }
 
 .textLayer :is(span, br) {
@@ -48,6 +51,9 @@ const textLayerBuilderCSS = `
   white-space: pre;
   cursor: text;
   transform-origin: 0% 0%;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  pointer-events: auto !important;
 }
 
 /* Only necessary in Google Chrome, see issue 14205, and most unfortunately
@@ -87,10 +93,8 @@ const textLayerBuilderCSS = `
 }
 
 .textLayer ::selection {
-  /*#if !MOZCENTRAL*/
-  background: blue;
-  /*#endif*/
-  background: AccentColor; /* stylelint-disable-line declaration-block-no-duplicate-properties */
+  background: rgba(57, 197, 188, 0.45) !important;
+  color: transparent !important;
 }
 
 /* Avoids https://github.com/mozilla/pdf.js/issues/13840 in Chrome */
@@ -548,6 +552,13 @@ const renderPage = async (page, getImageBlob) => {
         html, body {
             margin: 0;
             padding: 0;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        img {
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-select: none;
         }
         ${textLayerBuilderCSS}
         ${annotationLayerBuilderCSS}
