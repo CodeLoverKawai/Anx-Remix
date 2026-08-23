@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.16.0-remix+5
+- Feat(markdown): Add native Markdown note import with full LaTeX / KaTeX mathematical typography and AFFiNITe science macros
+- Feat(diagrams): Integrate Mermaid.js engine to render interactive mind maps, timelines, and flowcharts
+- Feat(pdf): Add interactive zoom (Ctrl+Wheel, pinch gestures, double-click) and free panning for PDF reader
+- Feat(pdf): Enhance PDF text layer selection and precision copying
+- Feat(tts): Prevent automatic TTS playback on opening settings panel
+- Feat(bookshelf): Add universal book export action for any book format (.epub, .pdf, .md, .txt, etc.)
+- Fix(epub): Guard empty cover paths on book deletion and sync operations
+- Fix(player): Safeguard webViewController lifecycle in TTS handlers
+
+- Feat(markdown): Importación nativa de notas Markdown con tipografía matemática KaTeX y macros científicas de AFFiNITe
+- Feat(diagrams): Motor Mermaid.js integrado para renderizar mapas mentales, líneas de tiempo y diagramas de flujo interactivos
+- Feat(pdf): Zoom interactivo (Ctrl+Rueda, gestos de pellizco, doble clic) y desplazamiento libre en visor de PDF
+- Feat(pdf): Selección y copiado de texto milimétrico en PDF
+- Feat(tts): Desactivación de reproducción automática al abrir panel de configuración TTS
+- Feat(bookshelf): Exportación universal de libros en cualquier formato (.epub, .pdf, .md, .txt, etc.)
+- Fix(epub): Protección de rutas de portada vacías al eliminar y sincronizar libros
+- Fix(player): Protección de ciclo de vida de webViewController en manejadores TTS
+
 ## 1.15.0-remix+2
 - Feat(package): Make the application fully independent from original ANX Reader on Android, iOS, Linux, and Web (Package/Bundle ID changed to com.pitufus.anx_remix / com.pitufus.anxRemix)
 - Feat(build): Add robust build scripts to automatically compile and dynamically rename output APKs to the project root
