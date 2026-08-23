@@ -5,8 +5,13 @@ set -e
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APK_DIR="$REPO_DIR/build/app/outputs/flutter-apk"
 
+if [ -d "/usr/lib/jvm/java-21-openjdk" ]; then
+  export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
 echo "=== Building Android APKs ==="
-flutter build apk --release --split-per-abi
+flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
 
 # Extract version from pubspec.yaml
 VERSION=$(grep '^version: ' "$REPO_DIR/pubspec.yaml" | sed 's/version: //')
