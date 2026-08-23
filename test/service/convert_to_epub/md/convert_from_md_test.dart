@@ -132,8 +132,8 @@ void main() {
       expect(xhtml, contains('<th>Method</th>'));
       expect(xhtml, contains('<strong>Visual Eq</strong>'));
       expect(xhtml, contains('<code>/greq</code>'));
-      expect(xhtml, contains('<span class="math-inline">\$\\square\$</span>'));
-      expect(xhtml, contains('<div class="math-display">'));
+      expect(xhtml, contains('<span class="math-inline" data-math="\\square">'));
+      expect(xhtml, contains('<div class="math-display" data-math="x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}">'));
       expect(xhtml, contains('x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}'));
       expect(xhtml, contains('a^2 + b^2 = c^2'));
       // Verify both items are inside the same ordered list

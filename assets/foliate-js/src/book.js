@@ -2473,24 +2473,73 @@ const MathRenderer = (() => {
     }
 
     const loaded = await loadKatexLibrary()
-    if (!loaded || !window.renderMathInElement) return
-    
+    if (!loaded || !window.katex) {
+      console.warn('[MathRenderer] KaTeX library not available')
+      return
+    }
+
     injectKatexCss(doc)
-    try {
-      window.renderMathInElement(doc.body, {
-        delimiters: [
-          { left: '$$', right: '$$', display: true },
-          { left: '\\[', right: '\\]', display: true },
-          { left: '$', right: '$', display: false },
-          { left: '\\(', right: '\\)', display: false }
-        ],
-        macros: AFFINITE_KATEX_MACROS,
-        throwOnError: false,
-        errorColor: '#cc0000',
-        strict: false
-      })
-    } catch (e) {
-      console.warn('[MathRenderer] Error rendering math:', e)
+
+    // 1. Process explicit .math-display elements
+    doc.querySelectorAll('.math-display').forEach(el => {
+      if (el.classList.contains('katex-rendered')) return
+      let tex = el.getAttribute('data-math') || el.textContent || ''
+      tex = tex.trim().replace(/^\$\$|\$\$$/g, '').trim()
+      if (!tex) return
+      try {
+        el.innerHTML = window.katex.renderToString(tex, {
+          displayMode: true,
+          macros: AFFINITE_KATEX_MACROS,
+          throwOnError: false,
+          errorColor: '#cc0000',
+          strict: false
+        })
+        el.classList.add('katex-rendered')
+      } catch (err) {
+        console.warn('[MathRenderer] Display math render error:', err)
+      }
+    })
+
+    // 2. Process explicit .math-inline elements
+    doc.querySelectorAll('.math-inline').forEach(el => {
+      if (el.classList.contains('katex-rendered')) return
+      let tex = el.getAttribute('data-math') || el.textContent || ''
+      tex = tex.trim().replace(/^\$|\$$/g, '').trim()
+      if (!tex) return
+      try {
+        el.innerHTML = window.katex.renderToString(tex, {
+          displayMode: false,
+          macros: AFFINITE_KATEX_MACROS,
+          throwOnError: false,
+          errorColor: '#cc0000',
+          strict: false
+        })
+        el.classList.add('katex-rendered')
+      } catch (err) {
+        console.warn('[MathRenderer] Inline math render error:', err)
+      }
+    })
+
+    // 3. Fallback for raw inline/display math in standard text nodes
+    if (window.renderMathInElement) {
+      try {
+        window.renderMathInElement(doc.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option'],
+          ignoredClasses: ['katex-rendered', 'katex', 'math-display', 'math-inline'],
+          macros: AFFINITE_KATEX_MACROS,
+          throwOnError: false,
+          errorColor: '#cc0000',
+          strict: false
+        })
+      } catch (e) {
+        // Fallback catch
+      }
     }
   }
 

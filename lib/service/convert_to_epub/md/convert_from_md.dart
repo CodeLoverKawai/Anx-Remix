@@ -75,9 +75,10 @@ MarkdownFrontmatterResult extractFrontmatter(String content) {
   return MarkdownFrontmatterResult(metadata: metadata, body: body);
 }
 
-/// Splits markdown content into hierarchical sections based on `#`, `##`, etc. headings.
+/// Splits markdown content into hierarchical sections based on `#` and `##` headings.
+/// Sub-headings (###, ####) are preserved within sections for continuous, readable chapters.
 List<Section> buildMarkdownSections(String content, String fallbackTitle) {
-  final headingRegex = RegExp(r'^(#{1,6})\s+(.+)$', multiLine: true);
+  final headingRegex = RegExp(r'^(#{1,2})\s+(.+)$', multiLine: true);
   final matches = headingRegex.allMatches(content).toList();
 
   if (matches.isEmpty) {
@@ -111,6 +112,35 @@ List<Section> buildMarkdownSections(String content, String fallbackTitle) {
   return sections;
 }
 
+List<String> _splitTableCells(String row) {
+  var trimmed = row.trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.substring(1);
+  if (trimmed.endsWith('|')) trimmed = trimmed.substring(0, trimmed.length - 1);
+
+  final cells = <String>[];
+  final current = StringBuffer();
+  var inCode = false;
+  var inMath = false;
+
+  for (var i = 0; i < trimmed.length; i++) {
+    final char = trimmed[i];
+    if (char == '`') {
+      inCode = !inCode;
+      current.write(char);
+    } else if (char == r'$' && !inCode) {
+      inMath = !inMath;
+      current.write(char);
+    } else if (char == '|' && !inCode && !inMath) {
+      cells.add(current.toString().trim());
+      current.clear();
+    } else {
+      current.write(char);
+    }
+  }
+  cells.add(current.toString().trim());
+  return cells;
+}
+
 String _renderInline(String text) {
   // First, extract inline code spans to prevent accidental formatting inside code
   final codeSpans = <String>[];
@@ -126,7 +156,8 @@ String _renderInline(String text) {
   processed = processed.replaceAllMapped(RegExp(r'(?<!\\)\$([^\$\n]+?)(?<!\\)\$'), (match) {
     final math = match.group(1)!;
     final token = '@@@INLINEMATH${mathSpans.length}@@@';
-    mathSpans.add('<span class="math-inline">\$$math\$</span>');
+    final escapedMath = _escapeXml(math);
+    mathSpans.add('<span class="math-inline" data-math="$escapedMath">\$$math\$</span>');
     return token;
   });
 
@@ -215,7 +246,8 @@ String markdownToXhtml(String markdown) {
       if (trimmed.endsWith(r'$$') && trimmed.length > 4) {
         // Single-line display math
         final mathContent = trimmed.substring(2, trimmed.length - 2).trim();
-        buffer.writeln('<div class="math-display">\$\$$mathContent\$\$</div>');
+        final escapedMath = _escapeXml(mathContent);
+        buffer.writeln('<div class="math-display" data-math="$escapedMath">\$\$$mathContent\$\$</div>');
         i++;
         continue;
       } else {
@@ -237,7 +269,8 @@ String markdownToXhtml(String markdown) {
           i++; // skip closing $$
         }
         final mathContent = mathLines.join('\n').trim();
-        buffer.writeln('<div class="math-display">\$\$\n$mathContent\n\$\$</div>');
+        final escapedMath = _escapeXml(mathContent);
+        buffer.writeln('<div class="math-display" data-math="$escapedMath">\$\$\n$mathContent\n\$\$</div>');
         continue;
       }
     }
@@ -288,24 +321,13 @@ String markdownToXhtml(String markdown) {
     if (trimmed.startsWith('|') && trimmed.endsWith('|') && i + 1 < lines.length &&
         lines[i + 1].trim().startsWith('|') && lines[i + 1].contains('-')) {
       final headerLine = trimmed;
-      final headerCells = headerLine
-          .split('|')
-          .map((c) => c.trim())
-          .where((c) => c.isNotEmpty)
-          .map(_renderInline)
-          .toList();
+      final headerCells = _splitTableCells(headerLine).map(_renderInline).toList();
 
       i += 2; // skip header and delimiter lines
 
       final bodyRows = <List<String>>[];
       while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
-        final rowCells = lines[i]
-            .trim()
-            .split('|')
-            .map((c) => c.trim())
-            .where((c) => c.isNotEmpty)
-            .map(_renderInline)
-            .toList();
+        final rowCells = _splitTableCells(lines[i].trim()).map(_renderInline).toList();
         bodyRows.add(rowCells);
         i++;
       }
@@ -335,7 +357,17 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 7. Unordered Lists (- , * , + ) & Checklists
+    // 7. Headings within section body (e.g. h3-h6)
+    if (RegExp(r'^(#{1,6})\s+(.+)$').hasMatch(trimmed)) {
+      final match = RegExp(r'^(#{1,6})\s+(.+)$').firstMatch(trimmed)!;
+      final level = match.group(1)!.length;
+      final text = _renderInline(match.group(2)!.trim());
+      buffer.writeln('<h$level>$text</h$level>');
+      i++;
+      continue;
+    }
+
+    // 8. Unordered Lists (- , * , + ) & Checklists
     if (RegExp(r'^\s*[-*+]\s+(.+)$').hasMatch(line)) {
       buffer.writeln('<ul>');
       while (i < lines.length &&
@@ -385,7 +417,7 @@ String markdownToXhtml(String markdown) {
       continue;
     }
 
-    // 8. Ordered Lists (1. , 2. )
+    // 9. Ordered Lists (1. , 2. )
     if (RegExp(r'^\s*\d+\.\s+(.+)$').hasMatch(line)) {
       buffer.writeln('<ol>');
       while (i < lines.length &&
@@ -418,16 +450,6 @@ String markdownToXhtml(String markdown) {
         }
       }
       buffer.writeln('</ol>');
-      continue;
-    }
-
-    // 9. Headings within section body (e.g. h4-h6 or inline headings)
-    if (RegExp(r'^(#{1,6})\s+(.+)$').hasMatch(trimmed)) {
-      final match = RegExp(r'^(#{1,6})\s+(.+)$').firstMatch(trimmed)!;
-      final level = match.group(1)!.length;
-      final text = _renderInline(match.group(2)!.trim());
-      buffer.writeln('<h$level>$text</h$level>');
-      i++;
       continue;
     }
 

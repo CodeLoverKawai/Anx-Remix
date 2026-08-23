@@ -267,7 +267,9 @@ img {
     xhtmlFile.writeAsStringSync('''<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
   <head>
+    <meta charset="utf-8"/>
     <title>${_escapeXml(rawTitle.isEmpty ? titleString : rawTitle)}</title>
+    <link rel="stylesheet" type="text/css" href="../style.css"/>
   </head>
   <body>
 ${bodyContent.isEmpty ? '' : '$bodyContent\n'}
