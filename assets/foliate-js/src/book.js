@@ -1149,15 +1149,15 @@ class Reader {
         // Get the document from the overlayer
         const overlayerObj = view.renderer?.getContents()?.find(x => x.index === index && x.overlayer)
         if (overlayerObj && overlayerObj.doc) {
+          renderMermaidInDocument(overlayerObj.doc)
           applyCodeHighlighting(style.codeHighlightTheme, overlayerObj.doc)
           renderMathInDocument(overlayerObj.doc)
-          renderMermaidInDocument(overlayerObj.doc)
         }
       } else {
         const overlayerObj = view.renderer?.getContents()?.find(x => x.index === index && x.overlayer)
         if (overlayerObj && overlayerObj.doc) {
-          renderMathInDocument(overlayerObj.doc)
           renderMermaidInDocument(overlayerObj.doc)
+          renderMathInDocument(overlayerObj.doc)
         }
       }
     })
@@ -1337,9 +1337,10 @@ class Reader {
 
     this.#saveOriginalContent()
 
-    this.readingFeatures(readingRules)
-    
-    // Apply code highlighting to newly loaded content
+    // Apply Mermaid diagram rendering first before code highlighting
+    renderMermaidInDocument(doc)
+
+    // Apply code highlighting to remaining code blocks
     if (style && style.codeHighlightTheme && style.codeHighlightTheme !== 'off') {
       // console.log('Applying code highlighting to loaded document, theme:', style.codeHighlightTheme)
       applyCodeHighlighting(style.codeHighlightTheme, doc)
@@ -1347,9 +1348,6 @@ class Reader {
 
     // Apply LaTeX math rendering to newly loaded content
     renderMathInDocument(doc)
-
-    // Apply Mermaid diagram rendering to newly loaded content
-    renderMermaidInDocument(doc)
   }
 
   #onRelocate({ detail }) {
@@ -2589,8 +2587,28 @@ const MermaidRenderer = (() => {
 
   const renderMermaid = async (doc = document) => {
     if (!doc?.body) return
-    const nodes = Array.from(doc.querySelectorAll('.mermaid, pre code.language-mermaid'))
-    if (!nodes.length) return
+    const candidateNodes = Array.from(doc.querySelectorAll('.mermaid, pre code.language-mermaid, pre code, pre'))
+    if (!candidateNodes.length) return
+
+    const nodesToRender = []
+    for (const node of candidateNodes) {
+      if (node.classList.contains('mermaid-rendered') || node.closest('.mermaid-container')) continue
+      const target = node.tagName.toLowerCase() === 'code' ? node.parentElement : node
+      if (target.classList.contains('mermaid-rendered') || target.closest('.mermaid-container')) continue
+
+      let rawText = node.getAttribute('data-mermaid') || target.getAttribute('data-mermaid') || node.textContent || ''
+      rawText = rawText.trim()
+      
+      const isMermaid = node.classList.contains('mermaid') || 
+                        node.classList.contains('language-mermaid') || 
+                        /^(graph|flowchart|mindmap|sequenceDiagram|timeline|classDiagram|stateDiagram|erDiagram|journey|gantt|pie|gitGraph)\b/i.test(rawText)
+
+      if (isMermaid && rawText) {
+        nodesToRender.push({ node, target, rawText })
+      }
+    }
+
+    if (!nodesToRender.length) return
 
     const loaded = await loadMermaidLibrary()
     if (!loaded || !window.mermaid) return
@@ -2606,16 +2624,20 @@ const MermaidRenderer = (() => {
       mermaidInitialized = true
     }
 
-    for (let i = 0; i < nodes.length; i++) {
-      const node = nodes[i]
-      if (node.classList.contains('mermaid-rendered')) continue
-      const target = node.tagName.toLowerCase() === 'code' ? node.parentElement : node
-      const code = node.getAttribute('data-mermaid') || node.textContent || ''
-      if (!code.trim()) continue
+    for (let i = 0; i < nodesToRender.length; i++) {
+      const { node, target, rawText } = nodesToRender[i]
+      if (target.classList.contains('mermaid-rendered')) continue
+      target.classList.add('mermaid-rendered')
 
-      const id = `mermaid-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 5)}`
+      const id = `mermaid-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 6)}`
       try {
-        const { svg } = await window.mermaid.render(id, code.trim())
+        const unescaped = rawText
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&')
+          .replace(/&quot;/g, '"')
+
+        const { svg } = await window.mermaid.render(id, unescaped)
         const container = doc.createElement('div')
         container.className = 'mermaid-container'
         container.style.textAlign = 'center'
@@ -2625,7 +2647,8 @@ const MermaidRenderer = (() => {
         target.replaceWith(container)
       } catch (err) {
         console.warn('[MermaidRenderer] Error rendering diagram:', err)
-        node.classList.add('mermaid-rendered')
+        const tempEl = document.getElementById(id) || document.getElementById('d' + id)
+        if (tempEl) tempEl.remove()
       }
     }
   }
