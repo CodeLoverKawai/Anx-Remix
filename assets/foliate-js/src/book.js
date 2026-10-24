@@ -680,6 +680,20 @@ const getCSS = ({ fontSize,
   codeHighlightTheme
 }) => {
 
+  const numFontSize = typeof fontSize === 'number' ? fontSize : parseFloat(fontSize) || 1.0;
+  // If font size was passed as pixels (> 4, e.g. 14, 16, 18, 20), normalize to em:
+  const normalizedFontSize = numFontSize > 4
+    ? `${(numFontSize / 16).toFixed(2)}em`
+    : `${numFontSize.toFixed(2)}em`;
+
+  const numHeadingFontSize = typeof headingFontSize === 'number' && !isNaN(headingFontSize)
+    ? headingFontSize
+    : 1.0;
+
+  const numParagraphSpacing = typeof paragraphSpacing === 'number' && !isNaN(paragraphSpacing)
+    ? (paragraphSpacing > 4 ? (paragraphSpacing / 16) : paragraphSpacing)
+    : 0.5;
+
   const fontFamily = fontName === 'book' ? '' :
     fontName === 'system' ? 'font-family: system-ui !important;' :
       `font-family: ${fontName} !important;`
@@ -710,7 +724,7 @@ const getCSS = ({ fontSize,
         ${backgroundImageCSS}
         background-color: ${bgCSSValue};
         ${useBookStyles ? '' : `letter-spacing: ${letterSpacing}px;`}
-        ${useBookStyles ? '' : `font-size: ${fontSize}em;`}
+        ${useBookStyles ? '' : `font-size: ${normalizedFontSize} !important;`}
         orphans: 1;  
         widows: 1;
     }
@@ -742,7 +756,7 @@ const getCSS = ({ fontSize,
     }
     
     a > img {
-        font-size: ${fontSize}em !important;
+        font-size: ${normalizedFontSize} !important;
     }
 
     * {
@@ -752,27 +766,27 @@ const getCSS = ({ fontSize,
 
     ${useBookStyles ? '' : `
     h1 { 
-        font-size: calc(2em * ${headingFontSize}) !important; 
+        font-size: calc(1.8em * ${numHeadingFontSize}) !important; 
         line-height: ${spacing} !important;
     }
     h2 { 
-        font-size: calc(1.5em * ${headingFontSize}) !important; 
+        font-size: calc(1.4em * ${numHeadingFontSize}) !important; 
         line-height: ${spacing} !important;
     }
     h3 { 
-        font-size: calc(1.17em * ${headingFontSize}) !important; 
+        font-size: calc(1.17em * ${numHeadingFontSize}) !important; 
         line-height: ${spacing} !important;
     }
     h4 { 
-        font-size: calc(1em * ${headingFontSize}) !important; 
+        font-size: calc(1em * ${numHeadingFontSize}) !important; 
         line-height: ${spacing} !important;
     }
     h5 { 
-        font-size: calc(0.83em * ${headingFontSize}) !important; 
+        font-size: calc(0.83em * ${numHeadingFontSize}) !important; 
         line-height: ${spacing} !important;
     }
     h6 { 
-        font-size: calc(0.67em * ${headingFontSize}) !important; 
+        font-size: calc(0.67em * ${numHeadingFontSize}) !important; 
         line-height: ${spacing} !important;
     }
     `}
@@ -790,8 +804,8 @@ const getCSS = ({ fontSize,
         -webkit-hyphenate-limit-lines: 2;
         hanging-punctuation: allow-end last;
         widows: 2;
-        ${useBookStyles ? '' : `margin-block-start: ${paragraphSpacing / 2}em !important;`}
-        ${useBookStyles ? '' : `margin-block-end: ${paragraphSpacing / 2}em !important;`}
+        ${useBookStyles ? '' : `margin-block-start: ${numParagraphSpacing}em !important;`}
+        ${useBookStyles ? '' : `margin-block-end: ${numParagraphSpacing}em !important;`}
     }
 
     div:not(:has(*:not(b, a, em, i, strong, u, span))) {
@@ -807,8 +821,8 @@ const getCSS = ({ fontSize,
         -webkit-hyphenate-limit-lines: 2;
         hanging-punctuation: allow-end last;
         widows: 2;
-        ${useBookStyles ? '' : `margin-block-start: ${paragraphSpacing / 2}em !important;`}
-        ${useBookStyles ? '' : `margin-block-end: ${paragraphSpacing / 2}em !important;`}
+        ${useBookStyles ? '' : `margin-block-start: ${numParagraphSpacing}em !important;`}
+        ${useBookStyles ? '' : `margin-block-end: ${numParagraphSpacing}em !important;`}
     }
 
     .anx-text-center,
@@ -1671,8 +1685,33 @@ class Reader {
 
 
 const open = async (file, cfi) => {
-  console.log('book.js: open() called, file size:', file.size, 'cfi:', cfi)
+  console.log('book.js: open() called, file size:', file?.size, 'cfi:', cfi)
   try {
+    const defaultStyle = {
+      fontSize: 1.05,
+      fontName: '',
+      fontPath: '',
+      fontWeight: 400,
+      letterSpacing: 0,
+      spacing: 1.5,
+      paragraphSpacing: 0.5,
+      textIndent: 0,
+      headingFontSize: 1.0,
+      fontColor: '#f8fafc',
+      backgroundColor: '#0f172a',
+      topMargin: 40,
+      bottomMargin: 40,
+      sideMargin: 8,
+      justify: true,
+      hyphenate: false,
+      pageTurnStyle: 'scroll',
+      maxColumnCount: 1,
+      columnThreshold: 800,
+      writingMode: 'horizontal-tb',
+      textAlign: 'justify',
+      codeHighlightTheme: 'off',
+    };
+    style = Object.assign(defaultStyle, style || {});
     const reader = new Reader()
     globalThis.reader = reader
     console.log('book.js: calling reader.open()')
@@ -1698,8 +1737,14 @@ const open = async (file, cfi) => {
 
 
 const callFlutter = (name, data) => {
-  // console.log('callFlutter', name, data)
-  window.flutter_inappwebview.callHandler(name, data)
+  if (window.flutter_inappwebview?.callHandler) {
+    try {
+      window.flutter_inappwebview.callHandler(name, data)
+    } catch (_) {}
+  }
+  try {
+    window.parent?.postMessage({ type: 'anx-reader', event: name, data }, '*')
+  } catch (_) {}
 }
 
 const setStyle = (oldStyle) => {
@@ -2669,12 +2714,28 @@ const MermaidRenderer = (() => {
 
 const renderMermaidInDocument = (doc) => MermaidRenderer.renderMermaid(doc)
 
-// get varible from url
+// get variable from url
 var urlParams = new URLSearchParams(window.location.search)
-var importing = JSON.parse(urlParams.get('importing'))
-var url = JSON.parse(urlParams.get('url'))
-var initialCfi = JSON.parse(urlParams.get('initialCfi'))
-var style = JSON.parse(urlParams.get('style'))
+var importing = false
+try { importing = JSON.parse(urlParams.get('importing')) } catch (_) {}
+
+var rawUrl = urlParams.get('url') || ''
+var url = rawUrl
+try {
+  const parsed = JSON.parse(rawUrl)
+  if (parsed && typeof parsed === 'string') url = parsed
+} catch (_) {}
+
+var rawInitialCfi = urlParams.get('initialCfi') || ''
+var initialCfi = rawInitialCfi
+try {
+  const parsed = JSON.parse(rawInitialCfi)
+  if (parsed !== undefined) initialCfi = parsed
+} catch (_) {}
+if (!initialCfi || initialCfi === 'null' || initialCfi === 'undefined') initialCfi = null
+
+var style = null
+try { style = JSON.parse(urlParams.get('style')) } catch (_) {}
 if (style) {
   if (style.ttsHighlightColor !== undefined) {
     window.ttsHighlightColor = style.ttsHighlightColor
@@ -2683,19 +2744,111 @@ if (style) {
     window.ttsHighlightOpacity = style.ttsHighlightOpacity
   }
 }
-var readingRules = JSON.parse(urlParams.get('readingRules'))
+var readingRules = null
+try { readingRules = JSON.parse(urlParams.get('readingRules')) } catch (_) {}
+
+// Normalize local file url if needed
+if (url && (url.startsWith('/') || !url.includes('://'))) {
+  url = 'assets://local-file/' + encodeURIComponent(url)
+}
 
 console.log('book.js: Starting fetch for URL:', url)
-fetch(url)
-  .then(res => {
-    console.log('book.js: fetch resolved, status:', res.status)
-    return res.blob()
-  })
-  .then(blob => {
-    console.log('book.js: blob created, size:', blob.size)
-    return open(new File([blob], new URL(url, window.location.origin).pathname), initialCfi)
-  })
-  .then(() => {
-    console.log('book.js: open chain completed successfully')
-  })
-  .catch(e => console.error('book.js: fetch/open chain error:', e))
+if (url) {
+  fetch(url)
+    .then(res => {
+      console.log('book.js: fetch resolved, status:', res.status)
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`)
+      return res.blob()
+    })
+    .then(blob => {
+      console.log('book.js: blob created, size:', blob.size)
+      let fileName = 'book.epub'
+      try {
+        fileName = new URL(url, window.location.origin).pathname
+      } catch (_) {}
+      return open(new File([blob], fileName), initialCfi)
+    })
+    .then(() => {
+      console.log('book.js: open chain completed successfully')
+    })
+    .catch(e => console.error('book.js: fetch/open chain error:', e))
+}
+
+// Listen to commands from parent window
+window.addEventListener('message', async (event) => {
+  const data = event.data;
+  if (!data) return;
+  if (data.type === 'anx-command') {
+    const { command, args } = data;
+    try {
+      if (command === 'nextPage') {
+        reader?.view?.next?.();
+      } else if (command === 'prevPage') {
+        reader?.view?.prev?.();
+      } else if (command === 'goToCfi') {
+        if (args && args[0]) reader?.view?.goTo?.(args[0]);
+      } else if (command === 'goToPercent') {
+        if (args && args[0] !== undefined) reader?.view?.goToFraction?.(args[0]);
+      } else if (command === 'changeStyle') {
+        const theme = args?.[0]?.theme;
+        const fontSize = args?.[0]?.fontSize;
+        const pageTurnStyle = args?.[0]?.pageTurnStyle;
+        if (theme) {
+          const bgMap = { dark: '#0f172a', oled: '#000000', sepia: '#fbf0d9', light: '#ffffff' };
+          const fgMap = { dark: '#f8fafc', oled: '#ffffff', sepia: '#5f4b32', light: '#0f172a' };
+          style.backgroundColor = bgMap[theme] || '#0f172a';
+          style.fontColor = fgMap[theme] || '#f8fafc';
+        }
+        if (fontSize !== undefined) {
+          const num = typeof fontSize === 'number' ? fontSize : parseFloat(fontSize) || 1.0;
+          style.fontSize = num > 4 ? Number((num / 16).toFixed(2)) : num;
+        }
+        if (pageTurnStyle) {
+          style.pageTurnStyle = pageTurnStyle;
+        }
+        setStyle();
+      } else if (command === 'search') {
+        const query = args?.[0];
+        const opts = args?.[1] || { scope: 'book', matchCase: false };
+        if (query && window.search) {
+          window.search(query, opts);
+        }
+      } else if (command === 'clearSearch') {
+        if (window.clearSearch) window.clearSearch();
+      } else if (command === 'ttsHere') {
+        if (window.ttsHere) window.ttsHere();
+      } else if (command === 'ttsFromCfi') {
+        const cfi = args?.[0];
+        if (cfi && window.ttsFromCfi) window.ttsFromCfi(cfi);
+      } else if (command === 'ttsNext') {
+        if (window.ttsNext) {
+          const res = await window.ttsNext();
+          const text = typeof res === 'string' ? res : res?.text || '';
+          const cfi = typeof res === 'object' ? res?.cfi : undefined;
+          callFlutter('onTtsSentence', { text, cfi });
+        }
+      } else if (command === 'ttsPrev') {
+        if (window.ttsPrev) {
+          const res = await window.ttsPrev();
+          const text = typeof res === 'string' ? res : res?.text || '';
+          const cfi = typeof res === 'object' ? res?.cfi : undefined;
+          callFlutter('onTtsSentence', { text, cfi });
+        }
+      } else if (command === 'ttsStop') {
+        if (window.ttsStop) window.ttsStop();
+      } else if (command === 'renderAnnotations') {
+        const annos = args?.[0];
+        if (window.renderAnnotations && Array.isArray(annos)) {
+          window.renderAnnotations(annos);
+        }
+      } else if (command === 'getChapterContent') {
+        if (window.theChapterContent) {
+          const content = await window.theChapterContent();
+          callFlutter('onChapterContent', { content });
+        }
+      }
+    } catch (err) {
+      console.error('[Foliate] Error executing command', command, err);
+    }
+  }
+});
