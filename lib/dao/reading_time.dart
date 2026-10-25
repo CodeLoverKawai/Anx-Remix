@@ -399,6 +399,7 @@ class ReadingTimeDao extends BaseDao {
     String? where,
     List<Object?>? whereArgs,
   }) async {
+    if (AnxPlatform.isWeb) return [];
     final db = await database;
     return db.rawQuery(
       '''

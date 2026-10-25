@@ -97,9 +97,75 @@ CREATE TABLE tb_groups (
 )
 ''';
 
+class WebFakeDatabase implements Database {
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName.toString();
+    if (name.contains('query') || name.contains('rawQuery')) {
+      return Future<List<Map<String, dynamic>>>.value(<Map<String, dynamic>>[]);
+    }
+    if (name.contains('insert') ||
+        name.contains('update') ||
+        name.contains('delete') ||
+        name.contains('rawInsert') ||
+        name.contains('rawUpdate') ||
+        name.contains('rawDelete') ||
+        name.contains('execute')) {
+      return Future<int>.value(0);
+    }
+    if (name.contains('transaction')) {
+      if (invocation.positionalArguments.isNotEmpty &&
+          invocation.positionalArguments.first is Function) {
+        final callback = invocation.positionalArguments.first as Function;
+        try {
+          final res = callback(WebFakeTransaction());
+          if (res is Future) return res;
+          return Future.value(res);
+        } catch (_) {
+          return Future.value(null);
+        }
+      }
+      return Future.value(null);
+    }
+    if (name.contains('batch')) {
+      return WebFakeBatch();
+    }
+    if (name.contains('isOpen')) {
+      return true;
+    }
+    if (name.contains('close')) {
+      return Future<void>.value();
+    }
+    return Future.value(null);
+  }
+}
+
+class WebFakeTransaction implements Transaction {
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName.toString();
+    if (name.contains('query') || name.contains('rawQuery')) {
+      return Future<List<Map<String, dynamic>>>.value(<Map<String, dynamic>>[]);
+    }
+    return Future<int>.value(0);
+  }
+}
+
+class WebFakeBatch implements Batch {
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName.toString();
+    if (name.contains('commit')) {
+      return Future<List<dynamic>>.value(<dynamic>[]);
+    }
+    return null;
+  }
+}
+
 class DBHelper {
   static final DBHelper _instance = DBHelper._internal();
   static Database? _database;
+  static Database? _webFakeDatabase;
   static bool updatedDB = false;
 
   factory DBHelper() {
@@ -110,7 +176,7 @@ class DBHelper {
 
   Future<Database> get database async {
     if (AnxPlatform.isWeb) {
-      throw UnsupportedError('Database not supported on Web');
+      return _webFakeDatabase ??= WebFakeDatabase();
     }
     if (_database != null) return _database!;
     _database = await initDB();

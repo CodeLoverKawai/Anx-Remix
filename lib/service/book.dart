@@ -454,16 +454,12 @@ Future<void> pushToReadingPage(
   String? heroTag,
   bool isIncognito = false,
 }) async {
-  if (AnxPlatform.isWeb) {
-    WebBridge.openBook(book);
-    return;
-  }
   if (book.isDeleted) {
     AnxToast.show(L10n.of(context).bookDeleted);
     return;
   }
 
-  if (!File(book.fileFullPath).existsSync()) {
+  if (!AnxPlatform.isWeb && !File(book.fileFullPath).existsSync()) {
     ref.read(syncProvider.notifier).downloadBook(book);
     return;
   }

@@ -5,6 +5,7 @@ import 'package:anx_reader/models/book_style.dart';
 import 'package:anx_reader/models/read_theme.dart';
 import 'package:anx_reader/service/book_player/book_player_server.dart';
 import 'package:anx_reader/utils/js/convert_dart_color_to_js.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 
 String generateUrl(
   String url,
@@ -18,8 +19,9 @@ String generateUrl(
   bool? importing,
   bool isDarkMode = false,
 }) {
-  String indexHtmlPath =
-      "http://127.0.0.1:${Server().port}/foliate-js/index.html";
+  String indexHtmlPath = AnxPlatform.isWeb
+      ? "assets://./foliate/index.html"
+      : "http://127.0.0.1:${Server().port}/foliate-js/index.html";
 
   ReadTheme readTheme = Prefs().readTheme;
   bookStyle ??= Prefs().bookStyle;

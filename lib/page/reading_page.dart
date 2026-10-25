@@ -19,6 +19,7 @@ import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/service/ai/index.dart';
 import 'package:anx_reader/service/ai/prompt_generate.dart';
 import 'package:anx_reader/utils/env_var.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/utils/ui/status_bar.dart';
 import 'package:anx_reader/widgets/ai/ai_chat_stream.dart';
@@ -154,7 +155,9 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       );
     }
     _sessionStart = null;
-    audioHandler.stop();
+    if (!AnxPlatform.isWeb) {
+      audioHandler.stop();
+    }
     // if (_volumeKeyListenerAttached) {
     //   unawaited(_volumeKeyBoard.removeListener());
     // }

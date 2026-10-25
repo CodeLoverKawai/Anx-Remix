@@ -9,9 +9,6 @@ typedef RowMapper<T> = T Function(Map<String, dynamic> row);
 
 abstract class BaseDao {
   Future<Database> get _database async {
-    if (AnxPlatform.isWeb) {
-      throw UnsupportedError('Database not supported on Web');
-    }
     return DBHelper().database;
   }
 

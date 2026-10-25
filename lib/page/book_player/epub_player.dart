@@ -28,6 +28,7 @@ import 'package:anx_reader/providers/bookmark.dart';
 import 'package:anx_reader/providers/chapter_content_bridge.dart';
 import 'package:anx_reader/providers/current_reading.dart';
 import 'package:anx_reader/service/book_player/book_player_server.dart';
+import 'package:anx_reader/service/web_bridge.dart';
 import 'package:anx_reader/providers/toc_search.dart';
 import 'package:anx_reader/service/tts/base_tts.dart';
 import 'package:anx_reader/service/tts/models/tts_sentence.dart';
@@ -758,10 +759,12 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
             final currentTtsState = TtsHandler().ttsStateNotifier.value;
             if (currentTtsState == TtsStateEnum.playing ||
                 currentTtsState == TtsStateEnum.paused) {
-              if (currentTtsState == TtsStateEnum.playing) {
-                audioHandler.pause();
-              } else {
-                audioHandler.play();
+              if (!AnxPlatform.isWeb) {
+                if (currentTtsState == TtsStateEnum.playing) {
+                  audioHandler.pause();
+                } else {
+                  audioHandler.play();
+                }
               }
               return;
             }
@@ -993,6 +996,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     book.lastReadPosition = cfi;
     book.readingPercentage = percentage;
     await bookDao.updateBook(book);
+    if (AnxPlatform.isWeb) {
+      WebBridge.updateProgress(book, percentage, cfi);
+    }
     if (mounted) {
       ref.read(bookListProvider.notifier).refresh();
     }
@@ -1280,7 +1286,11 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
   @override
   Widget build(BuildContext context) {
     String uri = Uri.encodeComponent(widget.book.fileFullPath);
-    String url = 'http://127.0.0.1:${Server().port}/book/$uri';
+    String url = AnxPlatform.isWeb
+        ? (widget.book.filePath.startsWith('assets://')
+            ? widget.book.filePath
+            : 'assets://local-file/${Uri.encodeComponent(widget.book.filePath)}')
+        : 'http://127.0.0.1:${Server().port}/book/$uri';
     String initialCfi = widget.cfi ?? widget.book.lastReadPosition;
 
     return Listener(

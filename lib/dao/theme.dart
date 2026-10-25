@@ -15,6 +15,22 @@ class ThemeDao extends BaseDao {
   }
 
   Future<List<ReadTheme>> selectThemes() {
+    if (AnxPlatform.isWeb) {
+      return Future.value([
+        ReadTheme(
+          id: 1,
+          backgroundColor: 'fffbfbf3',
+          textColor: 'ff343434',
+          backgroundImagePath: '',
+        ),
+        ReadTheme(
+          id: 2,
+          backgroundColor: 'ff040404',
+          textColor: 'fffeffeb',
+          backgroundImagePath: '',
+        ),
+      ]);
+    }
     return queryList(
       table,
       mapper: ReadTheme.fromDb,
