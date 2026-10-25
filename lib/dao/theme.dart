@@ -2,6 +2,7 @@ import 'package:anx_reader/dao/base_dao.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/main.dart';
 import 'package:anx_reader/models/read_theme.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/toast/common.dart';
 
 class ThemeDao extends BaseDao {
@@ -56,6 +57,14 @@ class ThemeDao extends BaseDao {
     );
 
     if (theme == null) {
+      if (AnxPlatform.isWeb) {
+        return ReadTheme(
+          id: id,
+          backgroundColor: 'fffbfbf3',
+          textColor: 'ff343434',
+          backgroundImagePath: '',
+        );
+      }
       throw StateError('Theme with id $id not found');
     }
     return theme;

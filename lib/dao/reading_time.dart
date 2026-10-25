@@ -5,6 +5,7 @@ import 'package:anx_reader/enums/sync_trigger.dart';
 import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/models/reading_time.dart';
 import 'package:anx_reader/providers/sync.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 
 class ReadingTimeDao extends BaseDao {
   ReadingTimeDao();
@@ -15,6 +16,7 @@ class ReadingTimeDao extends BaseDao {
     ReadingTime readingTime, {
     DateTime? startedAt,
   }) async {
+    if (AnxPlatform.isWeb) return;
     final db = await database;
     final resolvedDay = _resolveDayString(readingTime, startedAt);
 
@@ -55,6 +57,7 @@ class ReadingTimeDao extends BaseDao {
     required int readingTime,
     DateTime? startedAt,
   }) async {
+    if (AnxPlatform.isWeb) return;
     final session = ReadingTime(
       bookId: bookId,
       readingTime: readingTime,

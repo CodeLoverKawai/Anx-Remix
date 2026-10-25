@@ -109,6 +109,9 @@ class DBHelper {
   DBHelper._internal();
 
   Future<Database> get database async {
+    if (AnxPlatform.isWeb) {
+      throw UnsupportedError('Database not supported on Web');
+    }
     if (_database != null) return _database!;
     _database = await initDB();
     return _database!;

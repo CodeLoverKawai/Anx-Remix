@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'database.dart';
@@ -7,7 +8,12 @@ import 'database.dart';
 typedef RowMapper<T> = T Function(Map<String, dynamic> row);
 
 abstract class BaseDao {
-  Future<Database> get _database async => DBHelper().database;
+  Future<Database> get _database async {
+    if (AnxPlatform.isWeb) {
+      throw UnsupportedError('Database not supported on Web');
+    }
+    return DBHelper().database;
+  }
 
   Future<Database> get database async => _database;
 
@@ -24,6 +30,9 @@ abstract class BaseDao {
     int? limit,
     int? offset,
   }) async {
+    if (AnxPlatform.isWeb) {
+      return [];
+    }
     final database = await _database;
     final rows = await database.query(
       table,
@@ -78,6 +87,9 @@ abstract class BaseDao {
     List<Object?>? arguments,
     required RowMapper<T> mapper,
   }) async {
+    if (AnxPlatform.isWeb) {
+      return [];
+    }
     final database = await _database;
     final rows = await database.rawQuery(sql, arguments);
     return rows.map(mapper).toList(growable: false);
@@ -98,6 +110,9 @@ abstract class BaseDao {
 
   Future<int> insert(String table, Map<String, Object?> values,
       {ConflictAlgorithm? conflictAlgorithm}) async {
+    if (AnxPlatform.isWeb) {
+      return 1;
+    }
     final database = await _database;
     return database.insert(
       table,
@@ -113,6 +128,9 @@ abstract class BaseDao {
     List<Object?>? whereArgs,
     ConflictAlgorithm? conflictAlgorithm,
   }) async {
+    if (AnxPlatform.isWeb) {
+      return 1;
+    }
     final database = await _database;
     return database.update(
       table,
@@ -128,6 +146,9 @@ abstract class BaseDao {
     String? where,
     List<Object?>? whereArgs,
   }) async {
+    if (AnxPlatform.isWeb) {
+      return 1;
+    }
     final database = await _database;
     return database.delete(
       table,
@@ -139,6 +160,9 @@ abstract class BaseDao {
   Future<R> transaction<R>(
     Future<R> Function(Transaction txn) action,
   ) async {
+    if (AnxPlatform.isWeb) {
+      return null as dynamic;
+    }
     final database = await _database;
     return database.transaction(action);
   }

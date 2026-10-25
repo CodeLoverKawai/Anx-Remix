@@ -1,5 +1,6 @@
 import 'package:anx_reader/dao/database.dart';
 import 'package:anx_reader/models/tb_group.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'tb_groups.g.dart';
@@ -12,6 +13,9 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<List<TbGroup>> _getAllGroups() async {
+    if (AnxPlatform.isWeb) {
+      return [];
+    }
     final db = await DBHelper().database;
     final List<Map<String, dynamic>> maps = await db.query(
       'tb_groups',
@@ -31,6 +35,7 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<TbGroup?> getGroup(int id) async {
+    if (AnxPlatform.isWeb) return null;
     final db = await DBHelper().database;
     final List<Map<String, dynamic>> maps = await db.query(
       'tb_groups',
@@ -51,6 +56,7 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<List<TbGroup>> getChildGroups(int parentId) async {
+    if (AnxPlatform.isWeb) return [];
     final db = await DBHelper().database;
     final List<Map<String, dynamic>> maps = await db.query(
       'tb_groups',
@@ -70,6 +76,7 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<int> insertGroup(int groupId) async {
+    if (AnxPlatform.isWeb) return 0;
     final db = await DBHelper().database;
     final now = DateTime.now().toIso8601String();
     // if not exists, insert a new group
@@ -92,6 +99,7 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<int> updateGroup(TbGroup group) async {
+    if (AnxPlatform.isWeb) return 0;
     final db = await DBHelper().database;
     final now = DateTime.now().toIso8601String();
     final result = await db.update(
@@ -110,6 +118,7 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<int> softDeleteGroup(int id) async {
+    if (AnxPlatform.isWeb) return 0;
     final db = await DBHelper().database;
     final now = DateTime.now().toIso8601String();
     final result = await db.update(
@@ -126,6 +135,7 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<void> hardDeleteGroup(int id) async {
+    if (AnxPlatform.isWeb) return;
     final db = await DBHelper().database;
     await db.delete(
       'tb_groups',
@@ -136,6 +146,7 @@ class GroupDao extends _$GroupDao {
   }
 
   Future<int> moveGroup(int id, int? newParentId) async {
+    if (AnxPlatform.isWeb) return 0;
     final db = await DBHelper().database;
     final now = DateTime.now().toIso8601String();
     final result = await db.update(

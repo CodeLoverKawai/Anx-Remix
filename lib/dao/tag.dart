@@ -1,5 +1,6 @@
 import 'package:anx_reader/dao/base_dao.dart';
 import 'package:anx_reader/models/tag.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 
 const _stylesTable = 'tb_styles';
 const _tagSentinel = 1.0;
@@ -38,6 +39,7 @@ class TagDao extends BaseDao {
   }
 
   Future<int> insertTag(String name, {int? color}) async {
+    if (AnxPlatform.isWeb) return 1;
     final sanitizedColor = color == null ? null : (color & 0x00FFFFFF);
     final db = await database;
     return db.transaction((txn) async {
@@ -130,6 +132,7 @@ class BookTagDao extends BaseDao {
   }
 
   Future<void> addRelation({required int bookId, required int tagId}) async {
+    if (AnxPlatform.isWeb) return;
     final db = await database;
     await db.transaction((txn) async {
       final exists = await txn.rawQuery(
@@ -152,6 +155,7 @@ class BookTagDao extends BaseDao {
   }
 
   Future<void> removeRelation({required int bookId, required int tagId}) async {
+    if (AnxPlatform.isWeb) return;
     await delete(
       _stylesTable,
       where:
@@ -161,6 +165,7 @@ class BookTagDao extends BaseDao {
   }
 
   Future<Map<int, List<int>>> bookIdToTagIds({List<int>? bookIds}) async {
+    if (AnxPlatform.isWeb) return {};
     final buffer = StringBuffer(
         'SELECT id, line_height, letter_spacing FROM $_stylesTable WHERE ABS(font_size - ?) < 0.0001');
     final args = <Object?>[_relationSentinel];

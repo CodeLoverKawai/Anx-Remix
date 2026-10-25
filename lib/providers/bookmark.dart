@@ -2,6 +2,7 @@ import 'package:anx_reader/dao/database.dart';
 import 'package:anx_reader/models/bookmark.dart';
 import 'package:anx_reader/page/reading_page.dart';
 import 'package:anx_reader/utils/log/common.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -11,6 +12,7 @@ part 'bookmark.g.dart';
 class Bookmark extends _$Bookmark {
   @override
   Future<List<BookmarkModel>> build(int bookId) async {
+    if (AnxPlatform.isWeb) return [];
     final db = await DBHelper().database;
     final List<Map<String, dynamic>> maps = await db.query('tb_notes',
         where: 'type = ? AND book_id = ?', whereArgs: ['bookmark', bookId]);
@@ -34,6 +36,7 @@ class Bookmark extends _$Bookmark {
   }
 
   Future<BookmarkModel> addBookmark(BookmarkModel bookmark) async {
+    if (AnxPlatform.isWeb) return bookmark;
     final db = await DBHelper().database;
 
     final List<Map<String, dynamic>> maps = await db.query('tb_notes',
@@ -59,6 +62,7 @@ class Bookmark extends _$Bookmark {
   }
 
   void removeBookmark({int? id, String? cfi}) {
+    if (AnxPlatform.isWeb) return;
     assert(id != null || cfi != null, 'Either id or cfi must be provided');
     assert(!(id != null && cfi != null),
         'Only one of id or cfi should be provided');
