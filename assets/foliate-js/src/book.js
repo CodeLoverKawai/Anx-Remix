@@ -681,10 +681,10 @@ const getCSS = ({ fontSize,
 }) => {
 
   const numFontSize = typeof fontSize === 'number' ? fontSize : parseFloat(fontSize) || 1.0;
-  // If font size was passed as pixels (> 4, e.g. 14, 16, 18, 20), normalize to em:
+  // If font size was passed as pixels (> 4, e.g. 14, 16, 18, 20), normalize to px:
   const normalizedFontSize = numFontSize > 4
-    ? `${(numFontSize / 16).toFixed(2)}em`
-    : `${numFontSize.toFixed(2)}em`;
+    ? `${numFontSize}px`
+    : `${(numFontSize * 16).toFixed(1)}px`;
 
   const numHeadingFontSize = typeof headingFontSize === 'number' && !isNaN(headingFontSize)
     ? headingFontSize
@@ -793,6 +793,7 @@ const getCSS = ({ fontSize,
 
     p, li, blockquote, dd, font {
         color: ${fontColor} !important;
+        ${useBookStyles ? '' : `font-size: 1rem !important;`}
         ${useBookStyles ? '' : `line-height: ${spacing} !important;`}
         ${useBookStyles ? '' : `font-weight: ${fontWeight} !important;`}
         ${useBookStyles ? '' : `text-align: ${textAlign === 'auto' ? (justify ? 'justify' : 'start') : textAlign};`}
@@ -810,6 +811,7 @@ const getCSS = ({ fontSize,
 
     div:not(:has(*:not(b, a, em, i, strong, u, span))) {
         color: ${fontColor} !important;
+        ${useBookStyles ? '' : `font-size: 1rem !important;`}
         ${useBookStyles ? '' : `line-height: ${spacing} !important;`}
         ${useBookStyles ? '' : `font-weight: ${fontWeight} !important;`}
         ${useBookStyles ? '' : `text-align: ${textAlign === 'auto' ? (justify ? 'justify' : 'start') : textAlign};`}
@@ -2719,7 +2721,7 @@ var urlParams = new URLSearchParams(window.location.search)
 var importing = false
 try { importing = JSON.parse(urlParams.get('importing')) } catch (_) {}
 
-var rawUrl = urlParams.get('url') || ''
+var rawUrl = urlParams.get('url') || urlParams.get('book') || ''
 var url = rawUrl
 try {
   const parsed = JSON.parse(rawUrl)
@@ -2736,6 +2738,25 @@ if (!initialCfi || initialCfi === 'null' || initialCfi === 'undefined') initialC
 
 var style = null
 try { style = JSON.parse(urlParams.get('style')) } catch (_) {}
+if (!style) {
+  const theme = urlParams.get('theme') || 'dark';
+  const size = parseFloat(urlParams.get('size')) || 16;
+  const bgMap = { dark: '#0f172a', oled: '#000000', sepia: '#fbf0d9', light: '#ffffff' };
+  const fgMap = { dark: '#f8fafc', oled: '#ffffff', sepia: '#5f4b32', light: '#0f172a' };
+  style = {
+    fontSize: size > 4 ? Number((size / 16).toFixed(2)) : size,
+    backgroundColor: bgMap[theme] || '#0f172a',
+    fontColor: fgMap[theme] || '#f8fafc',
+    pageTurnStyle: urlParams.get('mode') || 'scroll',
+    fontName: urlParams.get('font') || '',
+    sideMargin: 20,
+    topMargin: 40,
+    bottomMargin: 40,
+    spacing: 1.6,
+    paragraphSpacing: 0.8,
+    maxColumnCount: 1,
+  };
+}
 if (style) {
   if (style.ttsHighlightColor !== undefined) {
     window.ttsHighlightColor = style.ttsHighlightColor
@@ -2787,7 +2808,7 @@ window.addEventListener('message', async (event) => {
         reader?.view?.prev?.();
       } else if (command === 'goToCfi') {
         if (args && args[0]) reader?.view?.goTo?.(args[0]);
-      } else if (command === 'goToPercent') {
+      } else if (command === 'goToPercent' || command === 'goToPercentage') {
         if (args && args[0] !== undefined) reader?.view?.goToFraction?.(args[0]);
       } else if (command === 'changeStyle') {
         const theme = args?.[0]?.theme;

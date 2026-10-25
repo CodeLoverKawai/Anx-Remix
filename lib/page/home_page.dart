@@ -123,7 +123,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       receiveShareIntent(ref);
     }
 
-    if (DBHelper.updatedDB) {
+    if (!AnxPlatform.isWeb && DBHelper.updatedDB) {
       _showDbUpdatedDialog();
     }
   }

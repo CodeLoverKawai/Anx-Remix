@@ -6,19 +6,22 @@ enum AnxPlatformEnum { android, ios, macos, windows, ohos, linux }
 
 class AnxPlatform {
   static AnxPlatformEnum get type {
-    if (Platform.isAndroid && !kIsWeb) {
+    if (kIsWeb) {
+      return AnxPlatformEnum.linux;
+    }
+    if (Platform.isAndroid) {
       return AnxPlatformEnum.android;
     }
-    if (Platform.isIOS && !kIsWeb) {
+    if (Platform.isIOS) {
       return AnxPlatformEnum.ios;
     }
-    if (Platform.isMacOS && !kIsWeb) {
+    if (Platform.isMacOS) {
       return AnxPlatformEnum.macos;
     }
-    if (Platform.isWindows && !kIsWeb) {
+    if (Platform.isWindows) {
       return AnxPlatformEnum.windows;
     }
-    if (Platform.isLinux && !kIsWeb) {
+    if (Platform.isLinux) {
       return AnxPlatformEnum.linux;
     }
     try {
@@ -31,12 +34,13 @@ class AnxPlatform {
     throw UnsupportedError('Unsupported platform');
   }
 
-  static bool get isAndroid => type == AnxPlatformEnum.android;
-  static bool get isIOS => type == AnxPlatformEnum.ios;
-  static bool get isMacOS => type == AnxPlatformEnum.macos;
-  static bool get isWindows => type == AnxPlatformEnum.windows;
-  static bool get isOhos => type == AnxPlatformEnum.ohos;
-  static bool get isLinux => type == AnxPlatformEnum.linux;
+  static bool get isWeb => kIsWeb;
+  static bool get isAndroid => !kIsWeb && type == AnxPlatformEnum.android;
+  static bool get isIOS => !kIsWeb && type == AnxPlatformEnum.ios;
+  static bool get isMacOS => !kIsWeb && type == AnxPlatformEnum.macos;
+  static bool get isWindows => !kIsWeb && type == AnxPlatformEnum.windows;
+  static bool get isOhos => !kIsWeb && type == AnxPlatformEnum.ohos;
+  static bool get isLinux => !kIsWeb && type == AnxPlatformEnum.linux;
 
   static bool get isMobile => isAndroid || isIOS || isOhos;
 

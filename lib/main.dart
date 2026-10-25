@@ -30,6 +30,8 @@ import 'package:window_manager/window_manager.dart';
 import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 final navigatorKey = GlobalKey<NavigatorState>();
 late AudioHandler audioHandler;
 final heroineController = HeroineController();
@@ -40,7 +42,7 @@ MigrationCheckResult? _migrationCheckResult;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (AnxPlatform.isLinux) {
+  if (!kIsWeb && AnxPlatform.isLinux) {
     try {
       LinuxInAppWebViewPlatform.registerWith();
     } catch (e) {
@@ -48,38 +50,48 @@ Future<void> main() async {
     }
   }
   await Prefs().initPrefs();
-  HttpOverrides.global = AnxHttpProxyOverrides();
+  if (!kIsWeb) {
+    HttpOverrides.global = AnxHttpProxyOverrides();
+  }
 
   // Initialize desktop window with validated position
-  if (AnxPlatform.isDesktop) {
+  if (!kIsWeb && AnxPlatform.isDesktop) {
     await initializeDesktopWindow();
   }
 
   // Check if migration is needed before initializing paths
-  if (AnxPlatform.isMacOS) {
+  if (!kIsWeb && AnxPlatform.isMacOS) {
     _migrationCheckResult = await checkMigrationNeeded();
     _needsMigration = _migrationCheckResult?.needsMigration ?? false;
   }
 
   // If no migration needed, initialize paths normally
   if (!_needsMigration) {
-    initBasePath();
+    if (!kIsWeb) {
+      initBasePath();
+    }
     AnxLog.init();
     AnxError.init();
-    await DBHelper().initDB();
+    if (!kIsWeb) {
+      await DBHelper().initDB();
+    }
   }
 
-  Server().start();
+  if (!kIsWeb) {
+    Server().start();
+  }
 
-  audioHandler = await AudioService.init(
-    builder: () => TtsHandler(),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.anx.reader.tts.channel.audio',
-      androidNotificationChannelName: 'ANX Reader TTS',
-      androidNotificationOngoing: true,
-      androidStopForegroundOnPause: true,
-    ),
-  );
+  if (!kIsWeb) {
+    audioHandler = await AudioService.init(
+      builder: () => TtsHandler(),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.anx.reader.tts.channel.audio',
+        androidNotificationChannelName: 'ANX Reader TTS',
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: true,
+      ),
+    );
+  }
 
   SmartDialog.config.custom = SmartConfigCustom(
     maskColor: Colors.black.withAlpha(35),
