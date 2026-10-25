@@ -13,6 +13,7 @@ import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/providers/book_filters.dart';
 import 'package:anx_reader/providers/tags.dart';
 import 'package:anx_reader/service/book.dart';
+import 'package:anx_reader/service/web_bridge.dart';
 import 'package:anx_reader/page/search/search_page.dart';
 import 'package:anx_reader/utils/get_path/get_temp_dir.dart';
 import 'package:anx_reader/utils/color/hash_color.dart';
@@ -74,6 +75,10 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
   }
 
   Future<void> _importBook() async {
+    if (AnxPlatform.isWeb) {
+      WebBridge.importBook();
+      return;
+    }
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.any,
       allowMultiple: true,
@@ -474,6 +479,13 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
         Expanded(
           child: DropTarget(
             onDragDone: (detail) async {
+              if (AnxPlatform.isWeb) {
+                WebBridge.importBook();
+                setState(() {
+                  _dragging = false;
+                });
+                return;
+              }
               List<File> files = [];
               for (var file in detail.files) {
                 files.add(await _copyToTempFile(

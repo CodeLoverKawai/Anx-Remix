@@ -1,12 +1,30 @@
 import 'package:anx_reader/dao/base_dao.dart';
 import 'package:anx_reader/models/book.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 
 class BookDao extends BaseDao {
   BookDao();
 
   static const String table = 'tb_books';
+  static List<Book> webBooks = [];
 
   Future<int> save(Book book) async {
+    if (AnxPlatform.isWeb) {
+      if (book.id == -1) {
+        book.id = (webBooks.isEmpty
+            ? 1
+            : webBooks.map((b) => b.id).reduce((a, b) => a > b ? a : b) + 1);
+        webBooks.insert(0, book);
+      } else {
+        final idx = webBooks.indexWhere((b) => b.id == book.id);
+        if (idx != -1) {
+          webBooks[idx] = book;
+        } else {
+          webBooks.insert(0, book);
+        }
+      }
+      return book.id;
+    }
     if (book.id != -1) {
       await updateBook(book);
       return book.id;
@@ -17,6 +35,16 @@ class BookDao extends BaseDao {
   Future<int> insertBook(Book book) => save(book);
 
   Future<void> updateBook(Book book) async {
+    if (AnxPlatform.isWeb) {
+      book.updateTime = DateTime.now();
+      final idx = webBooks.indexWhere((b) => b.id == book.id);
+      if (idx != -1) {
+        webBooks[idx] = book;
+      } else {
+        webBooks.insert(0, book);
+      }
+      return;
+    }
     book.updateTime = DateTime.now();
     await update(
       table,
@@ -27,6 +55,13 @@ class BookDao extends BaseDao {
   }
 
   Future<List<Book>> selectBooks({bool includeDeleted = true}) {
+    if (AnxPlatform.isWeb) {
+      return Future.value(
+        webBooks
+            .where((b) => includeDeleted ? true : !b.isDeleted)
+            .toList(),
+      );
+    }
     return queryList(
       table,
       mapper: Book.fromDb,
@@ -40,6 +75,11 @@ class BookDao extends BaseDao {
   }
 
   Future<Book> selectBookById(int id) async {
+    if (AnxPlatform.isWeb) {
+      final book = webBooks.firstWhere((b) => b.id == id,
+          orElse: () => throw StateError('Book with id $id not found'));
+      return Future.value(book);
+    }
     final book = await querySingle(
       table,
       mapper: Book.fromDb,
@@ -68,6 +108,11 @@ class BookDao extends BaseDao {
   }
 
   Future<Book?> getBookByMd5(String md5) {
+    if (AnxPlatform.isWeb) {
+      return Future.value(
+        webBooks.cast<Book?>().firstWhere((b) => b?.md5 == md5, orElse: () => null),
+      );
+    }
     return querySingle(
       table,
       mapper: Book.fromDb,
@@ -77,9 +122,17 @@ class BookDao extends BaseDao {
   }
 
   Future<List<Book>> searchBooks(String keyword) async {
-    final query = keyword.trim();
+    final query = keyword.trim().toLowerCase();
     if (query.isEmpty) {
       return const [];
+    }
+    if (AnxPlatform.isWeb) {
+      return webBooks
+          .where((b) =>
+              !b.isDeleted &&
+              (b.title.toLowerCase().contains(query) ||
+                  b.author.toLowerCase().contains(query)))
+          .toList();
     }
 
     return queryList(
@@ -94,6 +147,9 @@ class BookDao extends BaseDao {
   Future<List<Book>> selectBooksByIds(List<int> ids) async {
     if (ids.isEmpty) {
       return const [];
+    }
+    if (AnxPlatform.isWeb) {
+      return webBooks.where((b) => !b.isDeleted && ids.contains(b.id)).toList();
     }
 
     final placeholders = List.filled(ids.length, '?').join(',');

@@ -14,6 +14,8 @@ import 'package:anx_reader/providers/sync_status.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/service/md5_service.dart';
 import 'package:anx_reader/service/book.dart';
+import 'package:anx_reader/service/web_bridge.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/get_path/get_base_path.dart';
 import 'package:anx_reader/utils/share_file.dart';
 import 'package:anx_reader/utils/toast/common.dart';
@@ -39,6 +41,12 @@ class BookBottomSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     Future<void> handleDelete(BuildContext context) async {
       Navigator.pop(context);
+      if (AnxPlatform.isWeb) {
+        WebBridge.deleteBook(book);
+        BookDao.webBooks.removeWhere((b) => b.id == book.id || b.filePath == book.filePath);
+        ref.read(bookListProvider.notifier).refresh();
+        return;
+      }
       await bookDao.updateBook(Book(
         id: book.id,
         title: book.title,
@@ -55,12 +63,12 @@ class BookBottomSheet extends ConsumerWidget {
         updateTime: DateTime.now(),
       ));
       ref.read(bookListProvider.notifier).refresh();
-      if (book.fileFullPath.isNotEmpty && File(book.fileFullPath).existsSync()) {
+      if (!AnxPlatform.isWeb && book.fileFullPath.isNotEmpty && File(book.fileFullPath).existsSync()) {
         try {
           File(book.fileFullPath).deleteSync();
         } catch (_) {}
       }
-      if (book.coverFullPath.isNotEmpty && File(book.coverFullPath).existsSync()) {
+      if (!AnxPlatform.isWeb && book.coverFullPath.isNotEmpty && File(book.coverFullPath).existsSync()) {
         try {
           File(book.coverFullPath).deleteSync();
         } catch (_) {}

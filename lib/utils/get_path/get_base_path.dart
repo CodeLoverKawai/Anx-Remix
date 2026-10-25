@@ -63,6 +63,10 @@ Future<Directory> getAnxDocumentDir() async {
 }
 
 void initBasePath() async {
+  if (AnxPlatform.isWeb) {
+    documentPath = '';
+    return;
+  }
   Directory appDocDir = await getAnxDocumentDir();
   documentPath = appDocDir.path;
   debugPrint('documentPath: $documentPath');
@@ -85,6 +89,9 @@ void initBasePath() async {
 }
 
 String getBasePath(String path) {
+  if (AnxPlatform.isWeb) {
+    return path;
+  }
   // the path that in database using "/"
   path.replaceAll("/", Platform.pathSeparator);
   return '$documentPath${Platform.pathSeparator}$path';

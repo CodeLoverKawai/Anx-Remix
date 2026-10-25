@@ -6,6 +6,7 @@ import 'package:anx_reader/enums/sync_trigger.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/page/home_page/ai_page.dart';
 import 'package:anx_reader/service/initialization_check.dart';
+import 'package:anx_reader/service/web_bridge.dart';
 import 'package:anx_reader/page/home_page/bookshelf_page.dart';
 import 'package:anx_reader/page/home_page/notes_page.dart';
 import 'package:anx_reader/page/home_page/settings_page.dart';
@@ -121,6 +122,10 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     if (AnxPlatform.isAndroid || AnxPlatform.isIOS || AnxPlatform.isOhos) {
       receiveShareIntent(ref);
+    }
+
+    if (AnxPlatform.isWeb) {
+      WebBridge.init(ref);
     }
 
     if (!AnxPlatform.isWeb && DBHelper.updatedDB) {

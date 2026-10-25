@@ -20,6 +20,8 @@ import 'package:anx_reader/providers/toc_search.dart';
 import 'package:anx_reader/service/convert_to_epub/md/convert_from_md.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/service/md5_service.dart';
+import 'package:anx_reader/service/web_bridge.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/webView/anx_headless_webview.dart';
 import 'package:anx_reader/utils/env_var.dart';
 import 'package:anx_reader/utils/get_path/get_base_path.dart';
@@ -452,6 +454,10 @@ Future<void> pushToReadingPage(
   String? heroTag,
   bool isIncognito = false,
 }) async {
+  if (AnxPlatform.isWeb) {
+    WebBridge.openBook(book);
+    return;
+  }
   if (book.isDeleted) {
     AnxToast.show(L10n.of(context).bookDeleted);
     return;

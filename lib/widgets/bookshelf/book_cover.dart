@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/models/book.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:flutter/material.dart';
 
 class BookCover extends StatelessWidget {
@@ -29,20 +31,50 @@ class BookCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final double effectiveRadius = radius ?? 8;
     final BorderRadius borderRadius = BorderRadius.circular(effectiveRadius);
-    final File file = File(book.coverFullPath);
 
-    Widget child;
+    Widget? child;
 
-    if (file.existsSync()) {
-      child = Container(
-        decoration: BoxDecoration(
-          image: DecorationImage(
-            image: FileImage(file),
-            fit: BoxFit.cover,
+    if (AnxPlatform.isWeb && book.coverPath.trim().isNotEmpty) {
+      final cover = book.coverPath.trim();
+      if (cover.startsWith('data:image')) {
+        try {
+          final bytes = base64Decode(cover.split(',').last);
+          child = Container(
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: MemoryImage(bytes),
+                fit: BoxFit.cover,
+              ),
+            ),
+          );
+        } catch (_) {}
+      } else if (cover.startsWith('http') ||
+          cover.startsWith('assets://') ||
+          cover.startsWith('blob:')) {
+        child = Container(
+          decoration: BoxDecoration(
+            image: DecorationImage(
+              image: NetworkImage(cover),
+              fit: BoxFit.cover,
+            ),
           ),
-        ),
-      );
-    } else {
+        );
+      }
+    } else if (!AnxPlatform.isWeb && book.coverFullPath.isNotEmpty) {
+      final File file = File(book.coverFullPath);
+      if (file.existsSync()) {
+        child = Container(
+          decoration: BoxDecoration(
+            image: DecorationImage(
+              image: FileImage(file),
+              fit: BoxFit.cover,
+            ),
+          ),
+        );
+      }
+    }
+
+    if (child == null) {
       // Default cover with responsive text and icon
       child = LayoutBuilder(
         builder: (context, constraints) {
