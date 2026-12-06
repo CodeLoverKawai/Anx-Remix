@@ -195,9 +195,17 @@ func anx_vpn_start(configJSON *C.char) (retPort C.int) {
 	}
 
 	var logFile *os.File
-	if strings.TrimSpace(cfg.StateDir) != "" {
-		_ = os.MkdirAll(cfg.StateDir, 0o700)
-		if f, err := os.OpenFile(cfg.StateDir+"/vpn.log", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+	stateDir := strings.TrimSpace(cfg.StateDir)
+	if stateDir != "" {
+		_ = os.MkdirAll(stateDir, 0o700)
+		// Android does not set HOME/XDG_*/TMPDIR, causing Tailscale logpolicy
+		// to panic with "no safe place found to store log state".
+		_ = os.Setenv("HOME", stateDir)
+		_ = os.Setenv("XDG_CONFIG_HOME", stateDir)
+		_ = os.Setenv("XDG_CACHE_HOME", stateDir)
+		_ = os.Setenv("TMPDIR", stateDir)
+		_ = os.Setenv("TS_LOGS_DIR", stateDir)
+		if f, err := os.OpenFile(stateDir+"/vpn.log", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
 			logFile = f
 		}
 	}
