@@ -10,6 +10,7 @@ import 'package:anx_reader/service/book.dart';
 import 'package:anx_reader/utils/get_path/get_base_path.dart';
 import 'package:anx_reader/utils/get_path/databases_path.dart';
 import 'package:anx_reader/utils/log/common.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -103,6 +104,11 @@ class DBHelper {
   static Database? _database;
   static Database? _webFakeDatabase;
   static bool updatedDB = false;
+
+  @visibleForTesting
+  static set databaseForTest(Database? db) {
+    _database = db;
+  }
 
   factory DBHelper() {
     return _instance;
@@ -363,26 +369,30 @@ class DBHelper {
         final basePath = getBasePath('');
         final fileDir = Directory('$basePath/file');
         final coverDir = Directory('$basePath/cover');
-        fileDir.listSync().forEach((element) {
-          if (element is File) {
-            final path = element.path;
-            String pathAfterReplace = path.replaceAll(' ', '_');
-            int endIndex =
-                (pathAfterReplace.length < 72) ? pathAfterReplace.length : 72;
-            final newPath = '${pathAfterReplace.substring(0, endIndex)}.epub';
-            element.rename(newPath);
+        if (fileDir.existsSync()) {
+          for (final element in fileDir.listSync()) {
+            if (element is File) {
+              final path = element.path;
+              String pathAfterReplace = path.replaceAll(' ', '_');
+              int endIndex =
+                  (pathAfterReplace.length < 72) ? pathAfterReplace.length : 72;
+              final newPath = '${pathAfterReplace.substring(0, endIndex)}.epub';
+              element.rename(newPath);
+            }
           }
-        });
-        coverDir.listSync().forEach((element) {
-          if (element is File) {
-            final path = element.path;
-            String pathAfterReplace = path.replaceAll(' ', '_');
-            int endIndex =
-                (pathAfterReplace.length < 72) ? pathAfterReplace.length : 72;
-            final newPath = '${pathAfterReplace.substring(0, endIndex)}.png';
-            element.rename(newPath);
+        }
+        if (coverDir.existsSync()) {
+          for (final element in coverDir.listSync()) {
+            if (element is File) {
+              final path = element.path;
+              String pathAfterReplace = path.replaceAll(' ', '_');
+              int endIndex =
+                  (pathAfterReplace.length < 72) ? pathAfterReplace.length : 72;
+              final newPath = '${pathAfterReplace.substring(0, endIndex)}.png';
+              element.rename(newPath);
+            }
           }
-        });
+        }
         continue case3;
       case3:
       case 3:
