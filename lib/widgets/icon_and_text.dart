@@ -1,4 +1,5 @@
 import 'package:anx_reader/config/shared_preference_provider.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:flutter/material.dart';
 
 class IconAndText extends StatelessWidget {
@@ -19,8 +20,10 @@ class IconAndText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double width = compact ? 42 : 48;
-    final double height = compact ? 50 : 60;
+    final double width = compact
+        ? (AnxPlatform.isLinux ? 58 : 42)
+        : (AnxPlatform.isLinux ? 64 : 48);
+    final double height = compact ? (AnxPlatform.isLinux ? 54 : 50) : 60;
 
     if (!Prefs().showActionLabels) {
       if (onTap == null) {

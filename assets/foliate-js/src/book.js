@@ -259,7 +259,6 @@ const setSelectionHandler = (view, doc, index) => {
     doc.__anxSelectionClearedAt = Date.now();
     doc.__anxSuppressClick = true;
     stopAutoPageSession(view);
-    window.anxToolbar?.hide?.();
     callFlutter('onSelectionCleared');
   };
 
@@ -1984,90 +1983,6 @@ window.showContextMenu = () => {
 window.getSelection = () => reader.getSelection()
 
 window.clearSelection = () => reader.view.deselect()
-
-// Selection toolbar for platforms where Flutter widgets cannot be drawn over
-// the WebView (Linux / WebKitGTK). Actions are sent back through callFlutter.
-window.anxToolbar = (() => {
-  let el = null
-  const css = `
-    #anx-toolbar{position:fixed;z-index:2147483647;display:none;flex-direction:column;
-      gap:6px;padding:8px;border-radius:12px;background:rgba(32,34,42,.97);
-      box-shadow:0 6px 24px rgba(0,0,0,.45);font:13px/1.2 system-ui,sans-serif;
-      color:#eee;max-width:min(92vw,520px);user-select:none;-webkit-user-select:none}
-    #anx-toolbar .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-    #anx-toolbar button{all:unset;cursor:pointer;padding:6px 10px;border-radius:8px;
-      background:rgba(255,255,255,.08);color:#eee;white-space:nowrap}
-    #anx-toolbar button:hover{background:rgba(255,255,255,.2)}
-    #anx-toolbar button.dot{width:20px;height:20px;padding:0;border-radius:50%;
-      border:2px solid rgba(255,255,255,.55)}
-    #anx-toolbar button.del{background:rgba(255,70,70,.25)}
-    #anx-toolbar button.u{text-decoration:underline;font-weight:600}`
-  const send = (data) => callFlutter('onLinuxToolbarAction', data)
-  const btn = (text, data, cls) => {
-    const b = document.createElement('button')
-    b.textContent = text
-    if (cls) b.className = cls
-    // keep the text selection alive in the iframe
-    b.addEventListener('mousedown', (e) => e.preventDefault())
-    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); send(data) })
-    return b
-  }
-  const ensure = () => {
-    if (el) return el
-    const st = document.createElement('style')
-    st.textContent = css
-    document.head.appendChild(st)
-    el = document.createElement('div')
-    el.id = 'anx-toolbar'
-    document.body.appendChild(el)
-    return el
-  }
-  const show = (pos, cfg) => {
-    const root = ensure()
-    root.replaceChildren()
-    const L = cfg.labels || {}
-    const row1 = document.createElement('div')
-    row1.className = 'row'
-    row1.append(
-      btn(L.copy, { action: 'copy' }),
-      btn(L.search, { action: 'search' }),
-      btn(L.dictionary, { action: 'dictionary' }),
-      btn(L.translate, { action: 'translate' }),
-      btn(L.narrate, { action: 'narrate' }),
-    )
-    if (!cfg.footnote) row1.append(btn(L.note, { action: 'note' }))
-    if (cfg.ai) row1.append(btn(L.ai, { action: 'ai' }))
-    row1.append(btn(L.share, { action: 'share' }))
-    root.append(row1)
-    if (!cfg.footnote) {
-      const row2 = document.createElement('div')
-      row2.className = 'row'
-      for (const c of cfg.colors || []) {
-        const d = btn('', { action: 'color', color: c }, 'dot')
-        d.style.background = '#' + c + 'cc'
-        row2.append(d)
-      }
-      row2.append(btn(L.underline || 'U', { action: 'underline' }, 'u'))
-      if (cfg.hasNote) row2.append(btn(L.delete, { action: 'delete' }, 'del'))
-      root.append(row2)
-    }
-    root.style.display = 'flex'
-    root.style.visibility = 'hidden'
-    const vw = window.innerWidth, vh = window.innerHeight
-    const w = root.offsetWidth, h = root.offsetHeight
-    const selTop = pos.top * vh, selBottom = pos.bottom * vh
-    const center = ((pos.left + pos.right) / 2) * vw
-    let x = Math.min(Math.max(8, center - w / 2), Math.max(8, vw - w - 8))
-    let y = selBottom + 10
-    if (y + h > vh - 8) y = selTop - h - 10
-    y = Math.min(Math.max(8, y), Math.max(8, vh - h - 8))
-    root.style.left = x + 'px'
-    root.style.top = y + 'px'
-    root.style.visibility = 'visible'
-  }
-  const hide = () => { if (el) el.style.display = 'none' }
-  return { show, hide }
-})()
 
 window.addAnnotation = (annotation) => reader.addAnnotation(annotation)
 

@@ -197,6 +197,11 @@ static void apply_layout_mode(AnxWebKitGtkManager* self,
   if (mode != nullptr && strcmp(mode, "split_menu") == 0 &&
       self->webview != nullptr && GTK_IS_WIDGET(self->webview)) {
     int h = flutter_height > 80 ? flutter_height : 320;
+    int box_h = gtk_widget_get_allocated_height(GTK_WIDGET(self->root_box));
+    if (box_h > 200) {
+      int max_h = static_cast<int>(box_h * 0.65);
+      if (h > max_h) h = max_h;
+    }
     gtk_box_set_child_packing(self->root_box, self->webview, TRUE, TRUE, 0,
                               GTK_PACK_START);
     gtk_widget_show(self->webview);

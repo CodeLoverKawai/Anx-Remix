@@ -37,7 +37,6 @@ import 'package:anx_reader/utils/coordinates_to_part.dart';
 import 'package:anx_reader/utils/js/convert_dart_color_to_js.dart';
 import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/models/book_note.dart';
-import 'package:anx_reader/page/book_player/linux_selection_toolbar.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/utils/webView/gererate_url.dart';
 import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
@@ -757,12 +756,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
           ref.read(bookTocProvider.notifier).setToc(toc);
         });
     controller.addJavaScriptHandler(
-        handlerName: 'onLinuxToolbarAction',
-        callback: (args) {
-          if (args.isEmpty || args[0] is! Map) return;
-          LinuxSelectionToolbar.handleAction(args[0] as Map);
-        });
-    controller.addJavaScriptHandler(
         handlerName: 'onSelectionEnd',
         callback: (args) {
           removeOverlay();
@@ -798,7 +791,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
             _selectionClearPending = true;
             return;
           }
-          if (AnxPlatform.isLinux) LinuxSelectionToolbar.hide();
           _lastSelectionContextText = null;
           removeOverlay();
         });
