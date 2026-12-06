@@ -52,12 +52,14 @@ class IconAndText extends StatelessWidget {
         children: [
           icon,
           SizedBox(height: compact ? 2 : 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Container(
-              constraints: BoxConstraints(maxWidth: compact ? 72 : 96),
+          SizedBox(
+            width: width - 2,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
               child: Text(
                 text,
+                maxLines: 1,
+                softWrap: false,
                 style: TextStyle(fontSize: fontSize),
                 textAlign: TextAlign.center,
               ),

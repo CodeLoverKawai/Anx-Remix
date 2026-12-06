@@ -337,7 +337,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     if (player.contextMenuEntry != null) {
       player.setLinuxLayoutMode(
         LinuxWebKitLayoutMode.splitMenu,
-        flutterHeight: 320,
+        flutterHeight: player.linuxDockHeight,
       );
       return;
     }

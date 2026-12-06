@@ -118,9 +118,11 @@ Future<void> showContextMenu(
   playerKey.removeOverlay();
 
   if (AnxPlatform.isLinux) {
+    // Resizing the pane re-paginates the book and would clear the selection.
+    playerKey.setSelectionClearLocked(true);
     playerKey.setLinuxLayoutMode(
       LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: 320,
+      flutterHeight: playerKey.linuxDockHeight,
     );
   }
 
@@ -434,13 +436,26 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
     }
   }
 
+  final GlobalKey _dockContentKey = GlobalKey();
+
   void _syncLinuxDockHeight() {
     if (!AnxPlatform.isLinux) return;
-    final expanded = _showReaderNoteMenu || _showTranslationMenu;
-    epubPlayerKey.currentState?.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: expanded ? 420 : 300,
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _dockContentKey.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      final windowHeight = MediaQuery.of(context).size.height;
+      // content + vertical padding (24) + close-button breathing room.
+      final desired = (box.size.height + 40).clamp(120.0, windowHeight * 0.6);
+      final player = epubPlayerKey.currentState;
+      if (player == null) return;
+      if ((player.linuxDockHeight - desired).abs() < 2) return;
+      player.linuxDockHeight = desired;
+      player.setLinuxLayoutMode(
+        LinuxWebKitLayoutMode.splitMenu,
+        flutterHeight: desired,
+      );
+    });
   }
 
   void _toggleTranslationMenu() {
@@ -569,6 +584,7 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
   @override
   Widget build(BuildContext context) {
     if (AnxPlatform.isLinux) {
+      _syncLinuxDockHeight();
       return Positioned.fill(
         child: Material(
           color: Theme.of(context).colorScheme.surface,
@@ -593,7 +609,10 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
                         math.max(320, MediaQuery.of(context).size.width - 32),
                       ),
                     ),
-                    child: _buildMenuBody(),
+                    child: KeyedSubtree(
+                      key: _dockContentKey,
+                      child: _buildMenuBody(),
+                    ),
                   ),
                 ),
               ),

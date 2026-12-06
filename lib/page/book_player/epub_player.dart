@@ -88,6 +88,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
   bool _isWebViewReady = false;
   LinuxWebKitLayoutMode _linuxLayoutMode = LinuxWebKitLayoutMode.fullscreenBook;
   double _linuxFlutterHeight = 360;
+  /// Last measured height of the docked selection menu (Linux only).
+  double linuxDockHeight = 320;
 
   void setLinuxLayoutMode(
     LinuxWebKitLayoutMode mode, {
@@ -100,6 +102,22 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     setState(() {
       _linuxLayoutMode = mode;
       _linuxFlutterHeight = flutterHeight;
+    });
+    _restoreLinuxReadingPosition(mode);
+  }
+
+  Timer? _linuxRestoreTimer;
+
+  /// Resizing the WebKit view re-paginates the book; re-anchor to the CFI the
+  /// reader was on so the page does not jump.
+  void _restoreLinuxReadingPosition(LinuxWebKitLayoutMode mode) {
+    if (mode == LinuxWebKitLayoutMode.fullscreenFlutter) return;
+    final anchor = cfi;
+    if (anchor.isEmpty || !_isWebViewReady) return;
+    _linuxRestoreTimer?.cancel();
+    _linuxRestoreTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted || cfi.isEmpty) return;
+      goToCfi(anchor);
     });
   }
   late ContextMenu contextMenu;
@@ -1039,6 +1057,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
 
   @override
   void dispose() {
+    _linuxRestoreTimer?.cancel();
     _scrollDebounceTimer?.cancel();
     _animationController?.dispose();
     saveReadingProgress();
