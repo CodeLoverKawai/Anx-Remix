@@ -178,6 +178,18 @@ fi
 # Nested bubblewrap sandbox is unavailable inside Flatpak
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 
+# Match Wayland backend on Wayland sessions (Hyprland, GNOME, etc.)
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  export GDK_BACKEND=wayland
+fi
+
+# Hybrid GPU workaround (matches build_appimage.sh): avoid black WPE WebView canvas
+# on AMD iGPU + NVIDIA dGPU setups under Wayland/Hyprland.
+if [ -e "/dev/dri/card1" ]; then
+  export WPE_DRM_DEVICE=/dev/dri/card1
+  export LIBGL_ALWAYS_SOFTWARE=1
+fi
+
 if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
   export WEBKIT_DISABLE_DMABUF_RENDERER=1
 fi
