@@ -175,6 +175,21 @@ for _pass in 1 2 3; do
   [ "$COPIED_ANY" = false ] && break
 done
 
+# Wrap ONLY WPEWebProcess so it produces SHM pixel buffers (uploaded to Flutter's
+# hardware GPU texture via InAppWebViewEGLTexture) without forcing LIBGL_ALWAYS_SOFTWARE
+# onto the main Flutter process (which stays 100% hardware-accelerated via Skia OpenGL).
+if [ -x "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess" ]; then
+  mv "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess" \
+     "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess.bin"
+  cat << 'WPEEOF' > "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess"
+#!/bin/sh
+export LIBGL_ALWAYS_SOFTWARE=1
+export WEBKIT_DISABLE_DMABUF_RENDERER=1
+exec /app/lib/wpe-webkit-2.0/WPEWebProcess.bin "$@"
+WPEEOF
+  chmod +x "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess"
+fi
+
 # Launcher script inside Flatpak sandbox
 cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
 #!/bin/bash
@@ -196,11 +211,10 @@ if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; the
   export GDK_BACKEND=wayland
 fi
 
-# Hybrid GPU workaround: point WPE WebKit at the AMD iGPU (/dev/dri/card1).
-# Flutter Linux now runs hardware-accelerated Skia OpenGL (my_application.cc),
-# so InAppWebViewEGLTexture handles both zero-copy DMA-BUF EGLImages and SHM buffers.
-if [ -e "/dev/dri/card1" ]; then
-  export WPE_DRM_DEVICE=/dev/dri/card1
+# Negotiate SHM buffers between WPEWebProcess (wrapped with LIBGL_ALWAYS_SOFTWARE=1)
+# and Flutter's hardware-accelerated Skia OpenGL texture (InAppWebViewEGLTexture).
+if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
+  export WEBKIT_DISABLE_DMABUF_RENDERER=1
 fi
 
 # Persist native stdout/stderr (WPE WebKit, GTK, GL, GStreamer, TTS)
