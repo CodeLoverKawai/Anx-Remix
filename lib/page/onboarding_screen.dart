@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:introduction_screen/introduction_screen.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/config/shared_preference_provider.dart';
-import 'package:provider/provider.dart';
+import 'package:anx_reader/providers/prefs.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Onboarding screen for first-time users
 /// Shows introduction pages covering key features and settings
@@ -348,8 +349,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       );
     }
 
-    return Consumer<Prefs>(
-      builder: (context, prefs, child) {
+    return Consumer(
+      builder: (context, ref, child) {
+        final prefs = ref.watch(prefsProvider);
         return SingleChildScrollView(
           child: Column(
             children: [

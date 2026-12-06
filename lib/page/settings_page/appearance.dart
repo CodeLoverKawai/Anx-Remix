@@ -7,7 +7,6 @@ import 'package:anx_reader/widgets/settings/simple_dialog.dart';
 import 'package:anx_reader/widgets/settings/theme_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
-import 'package:provider/provider.dart';
 import 'package:anx_reader/widgets/settings/settings_section.dart';
 import 'package:anx_reader/widgets/settings/settings_tile.dart';
 import 'package:anx_reader/enums/bookshelf_folder_style.dart';
@@ -286,7 +285,7 @@ void showLanguagePickerDialog(BuildContext context) {
 }
 
 Future<void> showColorPickerDialog(BuildContext context) async {
-  final prefsProvider = Provider.of<Prefs>(context, listen: false);
+  final prefsProvider = Prefs();
   final currentColor = prefsProvider.themeColor;
 
   Color pickedColor = currentColor;

@@ -19,13 +19,13 @@ import 'package:anx_reader/utils/error/common.dart';
 import 'package:anx_reader/utils/get_path/get_base_path.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/utils/window_position_validator.dart';
+import 'package:anx_reader/providers/prefs.dart';
 import 'package:anx_reader/providers/sync.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:heroine/heroine.dart';
-import 'package:provider/provider.dart' as provider;
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart';
 
@@ -193,44 +193,30 @@ class _MyAppState extends ConsumerState<MyApp>
 
   @override
   Widget build(BuildContext context) {
-    return provider.MultiProvider(
-      providers: [
-        provider.ChangeNotifierProvider(
-          create: (_) => Prefs(),
-        ),
-      ],
-      child: provider.Consumer<Prefs>(
-        builder: (context, prefsNotifier, child) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            scrollBehavior: ScrollConfiguration.of(context).copyWith(
-              physics: const BouncingScrollPhysics(),
-              // dragDevices: {
-              //   PointerDeviceKind.touch,
-              //   PointerDeviceKind.mouse,
-              // },
-            ),
-            navigatorObservers: [
-              FlutterSmartDialog.observer,
-              heroineController
-            ],
-            builder: FlutterSmartDialog.init(),
-            navigatorKey: navigatorKey,
-            locale: prefsNotifier.locale,
-            localeListResolutionCallback: _resolveLocale,
-            localizationsDelegates: L10n.localizationsDelegates,
-            supportedLocales: L10n.supportedLocales,
-            title: 'Anx Remix',
-            themeMode: prefsNotifier.themeMode,
-            theme: colorSchema(prefsNotifier, context, Brightness.light),
-            darkTheme: colorSchema(prefsNotifier, context, Brightness.dark),
-            home: _needsMigration
-                ? _MigrationWrapper(
-                    migrationCheckResult: _migrationCheckResult!)
-                : const HomePage(),
-          );
-        },
+    final prefsNotifier = ref.watch(prefsProvider);
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      scrollBehavior: ScrollConfiguration.of(context).copyWith(
+        physics: const BouncingScrollPhysics(),
+        // dragDevices: {
+        //   PointerDeviceKind.touch,
+        //   PointerDeviceKind.mouse,
+        // },
       ),
+      navigatorObservers: [FlutterSmartDialog.observer, heroineController],
+      builder: FlutterSmartDialog.init(),
+      navigatorKey: navigatorKey,
+      locale: prefsNotifier.locale,
+      localeListResolutionCallback: _resolveLocale,
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      title: 'Anx Remix',
+      themeMode: prefsNotifier.themeMode,
+      theme: colorSchema(prefsNotifier, context, Brightness.light),
+      darkTheme: colorSchema(prefsNotifier, context, Brightness.dark),
+      home: _needsMigration
+          ? _MigrationWrapper(migrationCheckResult: _migrationCheckResult!)
+          : const HomePage(),
     );
   }
 

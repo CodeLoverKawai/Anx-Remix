@@ -7,10 +7,10 @@ import 'package:anx_reader/providers/tb_groups.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
 import 'package:anx_reader/widgets/bookshelf/book_item.dart';
 import 'package:anx_reader/widgets/bookshelf/book_opened_folder.dart';
+import 'package:anx_reader/providers/prefs.dart';
 import 'package:anx_reader/widgets/common/container/outlined_container.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:provider/provider.dart';
 
 class BookFolder extends ConsumerStatefulWidget {
   const BookFolder({
@@ -29,7 +29,7 @@ class _BookFolderState extends ConsumerState<BookFolder> {
 
   @override
   Widget build(BuildContext context) {
-    final folderStyle = context.watch<Prefs>().bookshelfFolderStyle;
+    final folderStyle = ref.watch(prefsProvider).bookshelfFolderStyle;
 
     void onAcceptBook(DragTargetDetails<Book> details) {
       int targetGroupId;
