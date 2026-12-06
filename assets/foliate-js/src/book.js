@@ -1738,15 +1738,43 @@ const open = async (file, cfi) => {
 }
 
 
+const resolveParentOrigin = () => {
+  try {
+    if (document.referrer) {
+      const refUrl = new URL(document.referrer)
+      if (refUrl.protocol === 'http:' || refUrl.protocol === 'https:') {
+        return refUrl.origin
+      }
+    }
+  } catch (_) {}
+  try {
+    if (
+      window.location.origin &&
+      window.location.origin !== 'null' &&
+      (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+    ) {
+      return window.location.origin
+    }
+  } catch (_) {}
+  return null
+}
+
+const resolvedParentOrigin = resolveParentOrigin()
+
 const callFlutter = (name, data) => {
   if (window.flutter_inappwebview?.callHandler) {
     try {
       window.flutter_inappwebview.callHandler(name, data)
     } catch (_) {}
   }
-  try {
-    window.parent?.postMessage({ type: 'anx-reader', event: name, data }, '*')
-  } catch (_) {}
+  if (window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage(
+        { type: 'anx-reader', event: name, data },
+        resolvedParentOrigin || '*',
+      )
+    } catch (_) {}
+  }
 }
 
 const setStyle = (oldStyle) => {
@@ -2797,9 +2825,11 @@ if (url) {
 
 // Listen to commands from parent window
 window.addEventListener('message', async (event) => {
+  if (window.parent !== window && event.source !== window.parent) return;
+  if (resolvedParentOrigin && event.origin !== resolvedParentOrigin) return;
   const data = event.data;
-  if (!data) return;
-  if (data.type === 'anx-command') {
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'anx-command' && typeof data.command === 'string') {
     const { command, args } = data;
     try {
       if (command === 'nextPage') {
