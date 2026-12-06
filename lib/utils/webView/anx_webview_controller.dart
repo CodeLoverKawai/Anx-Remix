@@ -89,24 +89,47 @@ class LinuxCefWebViewController extends AnxWebViewController {
     };
   }
 
+  Map<String, dynamic>? _decodeChannelPayload(String raw) {
+    dynamic decoded = jsonDecode(raw);
+    if (decoded is String) {
+      decoded = jsonDecode(decoded);
+    }
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    if (decoded is Map) {
+      return Map<String, dynamic>.from(decoded);
+    }
+    return null;
+  }
+
   Future<void> _onBridgeMessage(cef.JavascriptMessage msg) async {
     if (_disposed) return;
     try {
-      final decoded = jsonDecode(msg.message) as Map<String, dynamic>;
+      final decoded = _decodeChannelPayload(msg.message);
+      if (decoded == null) {
+        await _inner.sendJavaScriptChannelCallBack(
+          false,
+          'null',
+          msg.callbackId,
+          msg.frameId,
+        );
+        return;
+      }
       final name = decoded['name'] as String? ?? '';
       final args = (decoded['args'] as List<dynamic>?) ?? const [];
       final handler = _handlers[name];
       if (handler == null) {
         await _inner.sendJavaScriptChannelCallBack(
           false,
-          '',
+          'null',
           msg.callbackId,
           msg.frameId,
         );
         return;
       }
       final result = await Future.sync(() => handler(args));
-      final encoded = result == null ? '' : jsonEncode(result);
+      final encoded = jsonEncode(result);
       await _inner.sendJavaScriptChannelCallBack(
         false,
         encoded,
@@ -117,8 +140,8 @@ class LinuxCefWebViewController extends AnxWebViewController {
       AnxLog.severe('LinuxCefWebViewController handler error: $e');
       try {
         await _inner.sendJavaScriptChannelCallBack(
-          true,
-          e.toString(),
+          false,
+          jsonEncode({'__anxError': e.toString()}),
           msg.callbackId,
           msg.frameId,
         );
@@ -129,7 +152,8 @@ class LinuxCefWebViewController extends AnxWebViewController {
   void _onAsyncResultMessage(cef.JavascriptMessage msg) {
     if (_disposed) return;
     try {
-      final decoded = jsonDecode(msg.message) as Map<String, dynamic>;
+      final decoded = _decodeChannelPayload(msg.message);
+      if (decoded == null) return;
       final id = (decoded['id'] as num?)?.toInt();
       if (id == null) return;
       final completer = _pendingAsync.remove(id);
@@ -176,7 +200,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
     if (window.external && window.external.JavaScriptChannel) {
       window.external.JavaScriptChannel(
         'anxAsyncResult',
-        JSON.stringify({ id: $id, value: __res }),
+        { id: $id, value: __res },
         function() {}
       );
     }
@@ -184,7 +208,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
     if (window.external && window.external.JavaScriptChannel) {
       window.external.JavaScriptChannel(
         'anxAsyncResult',
-        JSON.stringify({ id: $id, error: String(e) }),
+        { id: $id, error: String(e) },
         function() {}
       );
     }

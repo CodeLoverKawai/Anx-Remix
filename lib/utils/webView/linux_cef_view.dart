@@ -15,18 +15,17 @@ const String _kCefBridgeScript = r'''
             resolve(undefined);
             return;
           }
-          const payload = JSON.stringify({ name: name, args: args });
-          window.external.JavaScriptChannel('anxBridge', payload, function(err, res) {
-            if (err) {
-              reject(new Error(res || 'Handler error'));
-            } else {
-              try {
-                resolve(res ? JSON.parse(res) : undefined);
-              } catch (_) {
+          window.external.JavaScriptChannel(
+            'anxBridge',
+            { name: name, args: args },
+            function(res) {
+              if (res && typeof res === 'object' && res.__anxError) {
+                reject(new Error(res.__anxError));
+              } else {
                 resolve(res);
               }
             }
-          });
+          );
         } catch (e) {
           reject(e);
         }
