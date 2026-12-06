@@ -83,8 +83,8 @@ if [ ! -x "$RELEASE_BUNDLE/$BINARY_NAME" ]; then
 fi
 
 echo "=== [2/5] Checking Flatpak runtime ($RUNTIME//$RUNTIME_VERSION) ==="
-if ! flatpak info "$RUNTIME//$RUNTIME_VERSION" >/dev/null 2>&1 || \
-   ! flatpak info "$SDK//$RUNTIME_VERSION" >/dev/null 2>&1; then
+if ! flatpak info --user "$RUNTIME//$RUNTIME_VERSION" >/dev/null 2>&1 || \
+   ! flatpak info --user "$SDK//$RUNTIME_VERSION" >/dev/null 2>&1; then
   echo "Installing $RUNTIME//$RUNTIME_VERSION and $SDK//$RUNTIME_VERSION from flathub (user)..."
   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   flatpak install --user -y flathub "$RUNTIME//$RUNTIME_VERSION" "$SDK//$RUNTIME_VERSION"
@@ -105,7 +105,7 @@ fi
 
 # Collect list of libraries already provided by the Flatpak runtime
 RUNTIME_LIBS_FILE="$BUILD_DIR/runtime_libs.txt"
-flatpak run --command=sh "$RUNTIME//$RUNTIME_VERSION" -c \
+flatpak run --user --command=sh "$RUNTIME//$RUNTIME_VERSION" -c \
   'find /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu -maxdepth 2 \( -type f -o -type l \) -name "*.so*" -printf "%f\n" 2>/dev/null' \
   | sort -u > "$RUNTIME_LIBS_FILE"
 
