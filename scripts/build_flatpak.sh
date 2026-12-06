@@ -196,11 +196,11 @@ if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; the
   export GDK_BACKEND=wayland
 fi
 
-# Hybrid GPU workaround (matches build_appimage.sh): avoid black WPE WebView canvas
-# on AMD iGPU + NVIDIA dGPU setups under Wayland/Hyprland.
+# Hybrid GPU workaround: point WPE WebKit at the AMD iGPU (/dev/dri/card1) with
+# DMABUF disabled so the reader renders cleanly while Flutter Impeller keeps full
+# hardware GPU acceleration (forcing LIBGL_ALWAYS_SOFTWARE=1 drops Flutter to CPU llvmpipe).
 if [ -e "/dev/dri/card1" ]; then
   export WPE_DRM_DEVICE=/dev/dri/card1
-  export LIBGL_ALWAYS_SOFTWARE=1
 fi
 
 if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
