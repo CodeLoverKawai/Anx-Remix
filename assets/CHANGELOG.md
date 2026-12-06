@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.16.1-remix+6
+- Feat(web): Persist `BookDao.webBooks` in browser `localStorage` with tested JSON codec and configurable `ANX_FOLIATE_URL`
+- Feat(l10n): Complete all 20 missing Spanish translations (100% `es` coverage)
+- Feat(a11y): Add localized tooltips to bookshelf import and sort actions
+- Feat(ci): Add GitHub Actions CI workflow for static analysis and unit tests
+- Fix(web): Decouple `WebBridge` with conditional imports (fixing native builds and VM tests) and enforce `postMessage` origin/source validation (`ANX_HOST_ORIGINS`)
+- Fix(db): Guard directory checks in SQLite v2 migration and replace `noSuchMethod` `WebFakeDatabase` with typed stubs
+- Refactor(state): Unify state management on Riverpod (`prefsProvider`), remove `package:provider`, and extract `prefs_backup.dart`, `prefs_tts.dart`, and `prefs_ai.dart`
+- Refactor(platform): Add explicit `AnxPlatformEnum.web` and cover all platform switches
+- Test: Expand automated unit test suite from 2 to 66 passing tests across DAOs, migrations, `Prefs`, Riverpod providers, AI parser, sync factory, and Web Bridge
+
+- Feat(web): Persistencia de `BookDao.webBooks` en `localStorage` del navegador con codec JSON testeado y `ANX_FOLIATE_URL` configurable
+- Feat(l10n): Completadas las 20 traducciones faltantes en español (100% de cobertura `es`)
+- Feat(a11y): Añadidos tooltips localizados a los botones de importar y ordenar en la estantería
+- Feat(ci): Flujo de GitHub Actions para análisis estático y pruebas unitarias
+- Fix(web): Desacople de `WebBridge` mediante *conditional imports* (corrigiendo compilaciones nativas y tests en VM) y validación de origen/fuente en `postMessage` (`ANX_HOST_ORIGINS`)
+- Fix(db): Guardas de directorio en la migración SQLite v2 y reemplazo de `WebFakeDatabase` (`noSuchMethod`) por stubs tipados
+- Refactor(state): Unificación del estado en Riverpod (`prefsProvider`), eliminación de `package:provider` y extracción de `prefs_backup.dart`, `prefs_tts.dart` y `prefs_ai.dart`
+- Refactor(platform): Añadido `AnxPlatformEnum.web` explícito cubriendo todos los `switch` de plataforma
+- Test: Suite de pruebas unitarias ampliada de 2 a 66 tests pasando (DAOs, migraciones, `Prefs`, Riverpod, parser de IA, fábrica de sync y Web Bridge)
+
 ## 1.16.0-remix+5
 - Feat(markdown): Add native Markdown note import with full LaTeX / KaTeX mathematical typography and AFFiNITe science macros
 - Feat(diagrams): Integrate Mermaid.js engine to render interactive mind maps, timelines, and flowcharts

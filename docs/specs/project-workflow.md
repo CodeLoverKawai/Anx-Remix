@@ -14,7 +14,7 @@
 - **Localization Normalization**: `dart run normalize_arb_files.dart`
 
 ## 3. Version Manifest
-- `pubspec.yaml` (`version: 1.16.0+5`)
+- `pubspec.yaml` (`version: 1.16.1+6`)
 - `android/app/build.gradle`
 - `ios/Runner.xcodeproj/project.pbxproj`
 - `docs/ANX_REMIX_RELEASE.md`
