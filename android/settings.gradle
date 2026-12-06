@@ -24,3 +24,21 @@ plugins {
 }
 
 include ":app"
+
+// AGP 9.x rejects getDefaultProguardFile('proguard-android.txt') in older plugins
+// (e.g. flutter_inappwebview_android). Upgrade it in-place before evaluation.
+gradle.beforeProject { project ->
+    def buildFile = project.buildFile
+    if (buildFile.exists() && project.name == 'flutter_inappwebview_android') {
+        def content = buildFile.getText('UTF-8')
+        if (content.contains("getDefaultProguardFile('proguard-android.txt')")) {
+            buildFile.setText(
+                content.replace(
+                    "getDefaultProguardFile('proguard-android.txt')",
+                    "getDefaultProguardFile('proguard-android-optimize.txt')"
+                ),
+                'UTF-8'
+            )
+        }
+    }
+}
