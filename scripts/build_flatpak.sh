@@ -97,6 +97,21 @@ mkdir -p "$STAGE_DIR/bundle"
 cp -a "$RELEASE_BUNDLE/." "$STAGE_DIR/bundle/"
 cp "$REPO_DIR/assets/icon/Anx-logo.png" "$STAGE_DIR/${APP_ID}.png"
 
+# Bundle WPE WebKit shared libraries (not provided by org.gnome.Platform)
+mkdir -p "$STAGE_DIR/bundle/lib"
+for lib_pattern in \
+  /usr/lib/libWPEWebKit-2.0.so* \
+  /usr/lib/libwpe-1.0.so* \
+  /usr/lib/libWPEBackend-*.so* \
+  /usr/lib64/libWPEWebKit-2.0.so* \
+  /usr/lib64/libwpe-1.0.so* \
+  /usr/lib/x86_64-linux-gnu/libWPEWebKit-2.0.so* \
+  /usr/lib/x86_64-linux-gnu/libwpe-1.0.so*; do
+  if [ -e "$lib_pattern" ]; then
+    cp -a "$lib_pattern" "$STAGE_DIR/bundle/lib/"
+  fi
+done
+
 # Launcher script inside Flatpak sandbox
 cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
 #!/bin/sh
