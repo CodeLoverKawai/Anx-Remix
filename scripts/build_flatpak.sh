@@ -123,6 +123,21 @@ for lib_pattern in \
   fi
 done
 
+# Relocate hardcoded /usr/lib/wpe-webkit-2.0 -> /app/lib/wpe-webkit-2.0 (exact same 23-byte length)
+# in the staged libWPEWebKit binary so WPEWebProcess/WPENetworkProcess spawn inside /app/lib.
+for wpe_so in "$STAGE_DIR/bundle/lib"/libWPEWebKit-2.0.so*; do
+  if [ -f "$wpe_so" ] && [ ! -L "$wpe_so" ]; then
+    python3 -c '
+import sys
+p = sys.argv[1]
+data = open(p, "rb").read()
+patched = data.replace(b"/usr/lib/wpe-webkit-2.0", b"/app/lib/wpe-webkit-2.0")
+if patched != data:
+    open(p, "wb").write(patched)
+' "$wpe_so"
+  fi
+done
+
 # Transitively bundle any remaining host shared libraries missing from the Flatpak runtime
 echo "Resolving transitive shared libraries against $RUNTIME//$RUNTIME_VERSION..."
 for _pass in 1 2 3; do
@@ -156,8 +171,8 @@ cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
 #!/bin/sh
 export LD_LIBRARY_PATH="/app/anx_remix/lib:${LD_LIBRARY_PATH:-}"
 
-if [ -d "/app/anx_remix/libexec/wpe-webkit-2.0" ]; then
-  export WEBKIT_EXEC_PATH="/app/anx_remix/libexec/wpe-webkit-2.0"
+if [ -d "/app/lib/wpe-webkit-2.0" ]; then
+  export WEBKIT_EXEC_PATH="/app/lib/wpe-webkit-2.0"
 fi
 
 # Nested bubblewrap sandbox is unavailable inside Flatpak
@@ -227,8 +242,9 @@ modules:
   - name: anx_remix
     buildsystem: simple
     build-commands:
-      - mkdir -p /app/anx_remix /app/bin /app/share/applications /app/share/metainfo /app/share/icons/hicolor/512x512/apps
+      - mkdir -p /app/anx_remix /app/bin /app/lib /app/share/applications /app/share/metainfo /app/share/icons/hicolor/512x512/apps
       - cp -a bundle/. /app/anx_remix/
+      - if [ -d bundle/libexec/wpe-webkit-2.0 ]; then cp -a bundle/libexec/wpe-webkit-2.0 /app/lib/wpe-webkit-2.0; fi
       - install -Dm755 anx-remix-launcher.sh /app/bin/anx-remix
       - install -Dm644 ${APP_ID}.desktop /app/share/applications/${APP_ID}.desktop
       - install -Dm644 ${APP_ID}.metainfo.xml /app/share/metainfo/${APP_ID}.metainfo.xml
