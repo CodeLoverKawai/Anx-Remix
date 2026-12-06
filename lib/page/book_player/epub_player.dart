@@ -39,6 +39,8 @@ import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/models/book_note.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/utils/webView/gererate_url.dart';
+import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
+import 'package:anx_reader/utils/webView/linux_webkit_view.dart';
 import 'package:anx_reader/utils/webView/webview_console_message.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
 import 'package:anx_reader/widgets/context_menu/context_menu.dart';
@@ -82,8 +84,16 @@ class EpubPlayer extends ConsumerStatefulWidget {
 
 class EpubPlayerState extends ConsumerState<EpubPlayer>
     with TickerProviderStateMixin {
-  late InAppWebViewController webViewController;
+  late AnxWebViewController webViewController;
   bool _isWebViewReady = false;
+  bool _linuxWebViewVisible = true;
+
+  void setLinuxWebViewVisible(bool visible) {
+    if (!AnxPlatform.isLinux || _linuxWebViewVisible == visible) return;
+    setState(() {
+      _linuxWebViewVisible = visible;
+    });
+  }
   late ContextMenu contextMenu;
   String cfi = '';
   double percentage = 0.0;
@@ -624,7 +634,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     }
   }
 
-  Future<void> renderAnnotations(InAppWebViewController controller) async {
+  Future<void> renderAnnotations(AnxWebViewController controller) async {
     List<BookNote> annotationList =
         await bookNoteDao.selectBookNotesByBookId(widget.book.id);
     String allAnnotations =
@@ -650,7 +660,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     }
   }
 
-  Future<void> setHandler(InAppWebViewController controller) async {
+  Future<void> setHandler(AnxWebViewController controller) async {
     controller.addJavaScriptHandler(
         handlerName: 'onLoadEnd',
         callback: (args) {
@@ -908,7 +918,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     );
   }
 
-  Future<void> onWebViewCreated(InAppWebViewController controller) async {
+  Future<void> onWebViewCreated(AnxWebViewController controller) async {
     if (AnxPlatform.isAndroid) {
       await InAppWebViewController.setWebContentsDebuggingEnabled(true);
     }
@@ -1244,22 +1254,33 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
 
   Widget buildWebviewWithIOSWorkaround(
       BuildContext context, String url, String initialCfi) {
+    final generatedUrl = generateUrl(
+      url,
+      initialCfi,
+      backgroundColor: backgroundColor,
+      textColor: textColor,
+      isDarkMode: Theme.of(context).brightness == Brightness.dark,
+    );
+
+    if (AnxPlatform.isLinux) {
+      return SizedBox.expand(
+        child: LinuxWebKitView(
+          initialUrl: generatedUrl,
+          visible: _isTopOfNavigationStack && _linuxWebViewVisible,
+          onLoadStop: (controller) => onWebViewCreated(controller),
+        ),
+      );
+    }
+
     final webView = InAppWebView(
       webViewEnvironment: webViewEnvironment,
       initialUrlRequest: URLRequest(
-        url: WebUri(
-          generateUrl(
-            url,
-            initialCfi,
-            backgroundColor: backgroundColor,
-            textColor: textColor,
-            isDarkMode: Theme.of(context).brightness == Brightness.dark,
-          ),
-        ),
+        url: WebUri(generatedUrl),
       ),
       initialSettings: initialSettings,
       contextMenu: contextMenu,
-      onLoadStop: (controller, uri) => onWebViewCreated(controller),
+      onLoadStop: (controller, uri) =>
+          onWebViewCreated(AnxWebViewController.fromInAppWebView(controller)),
       onConsoleMessage: webviewConsoleMessage,
     );
 

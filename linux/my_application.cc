@@ -6,10 +6,12 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "webkit_gtk_view.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  AnxWebKitGtkManager* webkit_manager;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -35,18 +37,21 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
 
-  // Use hardware-accelerated Skia OpenGL instead of Impeller OpenGL ES on Linux:
-  // Impeller GLES triggers GL_INVALID_VALUE (0x501) in FlPixelBufferTexture and
-  // black EGLImage textures with flutter_inappwebview_linux (WPE WebKit) on AMD/NVIDIA.
+  // Use hardware-accelerated Skia OpenGL instead of Impeller OpenGL ES on Linux.
   if (g_getenv("ANX_ENABLE_IMPELLER") == nullptr) {
     fl_dart_project_set_enable_impeller(project, FALSE);
   }
 
   FlView* view = fl_view_new(project);
   gtk_widget_show(GTK_WIDGET(view));
-  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+
+  GtkOverlay* overlay = GTK_OVERLAY(gtk_overlay_new());
+  gtk_container_add(GTK_CONTAINER(overlay), GTK_WIDGET(view));
+  gtk_widget_show(GTK_WIDGET(overlay));
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(overlay));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  self->webkit_manager = anx_webkit_gtk_manager_new(overlay, view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -91,6 +96,10 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  if (self->webkit_manager != nullptr) {
+    anx_webkit_gtk_manager_free(self->webkit_manager);
+    self->webkit_manager = nullptr;
+  }
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

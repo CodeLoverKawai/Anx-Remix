@@ -195,10 +195,6 @@ cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
 #!/bin/bash
 export LD_LIBRARY_PATH="/app/anx_remix/lib:${LD_LIBRARY_PATH:-}"
 
-if [ -d "/app/lib/wpe-webkit-2.0" ]; then
-  export WEBKIT_EXEC_PATH="/app/lib/wpe-webkit-2.0"
-fi
-
 if [ -d "/app/share/espeak-ng-data" ]; then
   export ESPEAK_DATA_PATH="/app/share/espeak-ng-data"
 fi

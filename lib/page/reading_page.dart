@@ -330,6 +330,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       bottomBarOffstage = false;
       _releaseReaderFocus();
     });
+    epubPlayerKey.currentState?.setLinuxWebViewVisible(false);
   }
 
   void hideBottomBar() {
@@ -341,6 +342,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       }
       _requestReaderFocus();
     });
+    epubPlayerKey.currentState?.setLinuxWebViewVisible(true);
   }
 
   void showOrHideAppBarAndBottomBar(bool show) {
@@ -827,6 +829,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
             child: Scaffold(
               key: _scaffoldKey,
               resizeToAvoidBottomInset: false,
+              onDrawerChanged: (isOpened) {
+                epubPlayerKey.currentState
+                    ?.setLinuxWebViewVisible(!isOpened && bottomBarOffstage);
+              },
               drawer: PointerInterceptor(
                 child: Drawer(
                   width: math.min(
