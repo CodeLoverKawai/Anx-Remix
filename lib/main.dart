@@ -29,7 +29,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:heroine/heroine.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
@@ -43,13 +42,6 @@ MigrationCheckResult? _migrationCheckResult;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb && AnxPlatform.isLinux) {
-    try {
-      LinuxInAppWebViewPlatform.registerWith();
-    } catch (e) {
-      // ignore or log
-    }
-  }
   await Prefs().initPrefs();
   if (!kIsWeb) {
     HttpOverrides.global = AnxHttpProxyOverrides();

@@ -97,46 +97,11 @@ mkdir -p "$STAGE_DIR/bundle/lib"
 cp -a "$RELEASE_BUNDLE/." "$STAGE_DIR/bundle/"
 cp "$REPO_DIR/web/icons/Icon-512.png" "$STAGE_DIR/${APP_ID}.png"
 
-# Bundle WPE WebKit helper processes (WPEWebProcess / WPENetworkProcess)
-if [ -d "/usr/lib/wpe-webkit-2.0" ]; then
-  mkdir -p "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0"
-  cp -a /usr/lib/wpe-webkit-2.0/. "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/"
-fi
-
 # Collect list of libraries already provided by the Flatpak runtime
 RUNTIME_LIBS_FILE="$BUILD_DIR/runtime_libs.txt"
 flatpak run --user --command=sh "$RUNTIME//$RUNTIME_VERSION" -c \
   'find /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu -maxdepth 2 \( -type f -o -type l \) -name "*.so*" -printf "%f\n" 2>/dev/null' \
   | sort -u > "$RUNTIME_LIBS_FILE"
-
-# Seed WPE WebKit shared libraries (not provided by org.gnome.Platform)
-for lib_pattern in \
-  /usr/lib/libWPEWebKit-2.0.so* \
-  /usr/lib/libwpe-1.0.so* \
-  /usr/lib/libWPEBackend-*.so* \
-  /usr/lib64/libWPEWebKit-2.0.so* \
-  /usr/lib64/libwpe-1.0.so* \
-  /usr/lib/x86_64-linux-gnu/libWPEWebKit-2.0.so* \
-  /usr/lib/x86_64-linux-gnu/libwpe-1.0.so*; do
-  if [ -e "$lib_pattern" ]; then
-    cp -a "$lib_pattern" "$STAGE_DIR/bundle/lib/"
-  fi
-done
-
-# Relocate hardcoded /usr/lib/wpe-webkit-2.0 -> /app/lib/wpe-webkit-2.0 (exact same 23-byte length)
-# in the staged libWPEWebKit binary so WPEWebProcess/WPENetworkProcess spawn inside /app/lib.
-for wpe_so in "$STAGE_DIR/bundle/lib"/libWPEWebKit-2.0.so*; do
-  if [ -f "$wpe_so" ] && [ ! -L "$wpe_so" ]; then
-    python3 -c '
-import sys
-p = sys.argv[1]
-data = open(p, "rb").read()
-patched = data.replace(b"/usr/lib/wpe-webkit-2.0", b"/app/lib/wpe-webkit-2.0")
-if patched != data:
-    open(p, "wb").write(patched)
-' "$wpe_so"
-  fi
-done
 
 # Bundle espeak-ng for offline System TTS inside the Flatpak sandbox
 if [ -x /usr/bin/espeak-ng ] && [ -d /usr/share/espeak-ng-data ]; then
@@ -168,27 +133,11 @@ for _pass in 1 2 3; do
     LD_LIBRARY_PATH="$STAGE_DIR/bundle/lib" ldd \
       "$STAGE_DIR/bundle/$BINARY_NAME" \
       "$STAGE_DIR/bundle/bin/"* \
-      "$STAGE_DIR/bundle/lib/"*.so* \
-      "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/"* 2>/dev/null \
+      "$STAGE_DIR/bundle/lib/"*.so* 2>/dev/null \
       | grep "=>" | sort -u
   )
   [ "$COPIED_ANY" = false ] && break
 done
-
-# Wrap ONLY WPEWebProcess so it produces SHM pixel buffers (uploaded to Flutter's
-# hardware GPU texture via InAppWebViewEGLTexture) without forcing LIBGL_ALWAYS_SOFTWARE
-# onto the main Flutter process (which stays 100% hardware-accelerated via Skia OpenGL).
-if [ -x "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess" ]; then
-  mv "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess" \
-     "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess.bin"
-  cat << 'WPEEOF' > "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess"
-#!/bin/sh
-export LIBGL_ALWAYS_SOFTWARE=1
-export WEBKIT_DISABLE_DMABUF_RENDERER=1
-exec /app/lib/wpe-webkit-2.0/WPEWebProcess.bin "$@"
-WPEEOF
-  chmod +x "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/WPEWebProcess"
-fi
 
 # Launcher script inside Flatpak sandbox
 cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
