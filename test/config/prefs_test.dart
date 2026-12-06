@@ -91,4 +91,17 @@ void main() {
     Prefs().deleteAiConfig('claude');
     expect(Prefs().getAiConfig('claude'), isEmpty);
   });
+
+  test('dailyReadingGoalMinutes defaults to 30 and clamps to 5..360', () {
+    expect(Prefs().dailyReadingGoalMinutes, 30);
+
+    Prefs().dailyReadingGoalMinutes = 45;
+    expect(Prefs().dailyReadingGoalMinutes, 45);
+
+    Prefs().dailyReadingGoalMinutes = 1;
+    expect(Prefs().dailyReadingGoalMinutes, 5);
+
+    Prefs().dailyReadingGoalMinutes = 999;
+    expect(Prefs().dailyReadingGoalMinutes, 360);
+  });
 }

@@ -1369,6 +1369,15 @@ class Prefs extends ChangeNotifier {
     prefs.setDouble('aiPanelHeight', height);
     notifyListeners();
   }
+  int get dailyReadingGoalMinutes {
+    final value = prefs.getInt('dailyReadingGoalMinutes') ?? 30;
+    return value.clamp(5, 360);
+  }
+
+  set dailyReadingGoalMinutes(int minutes) {
+    prefs.setInt('dailyReadingGoalMinutes', minutes.clamp(5, 360));
+    notifyListeners();
+  }
 }
 
 ReadingInfoEnum _decodeReadingInfoEnum(
