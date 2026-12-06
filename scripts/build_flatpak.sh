@@ -186,6 +186,113 @@ exec /app/anx_remix/anx_remix "$@"
 EOF
 chmod +x "$STAGE_DIR/anx-remix-launcher.sh"
 
+# XDG Desktop Portal zenity shim (Python3 + GTK3 FileChooserNative built into org.gnome.Platform)
+# Enables Flutter file_picker to open native host file dialogs inside the Flatpak sandbox.
+cat << 'EOF' > "$STAGE_DIR/zenity-portal.py"
+#!/usr/bin/env python3
+import os
+import sys
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk  # noqa: E402
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    title = "Select File"
+    save = False
+    directory = False
+    multiple = False
+    filename = None
+    separator = "|"
+    filters = []
+
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--title" and i + 1 < len(args):
+            title = args[i + 1]
+            i += 2
+            continue
+        if arg.startswith("--title="):
+            title = arg.split("=", 1)[1]
+        elif arg == "--save":
+            save = True
+        elif arg == "--directory":
+            directory = True
+        elif arg == "--multiple":
+            multiple = True
+        elif arg.startswith("--filename="):
+            filename = arg.split("=", 1)[1]
+        elif arg == "--filename" and i + 1 < len(args):
+            filename = args[i + 1]
+            i += 2
+            continue
+        elif arg.startswith("--separator="):
+            separator = arg.split("=", 1)[1]
+        elif arg.startswith("--file-filter="):
+            filters.append(arg.split("=", 1)[1])
+        i += 1
+
+    if save:
+        action = Gtk.FileChooserAction.SAVE
+    elif directory:
+        action = Gtk.FileChooserAction.SELECT_FOLDER
+    else:
+        action = Gtk.FileChooserAction.OPEN
+
+    dialog = Gtk.FileChooserNative.new(title, None, action, None, None)
+    if multiple and action == Gtk.FileChooserAction.OPEN:
+        dialog.set_select_multiple(True)
+
+    if filename:
+        if os.path.isdir(filename):
+            dialog.set_current_folder(filename)
+        else:
+            parent = os.path.dirname(filename)
+            base = os.path.basename(filename)
+            if parent and os.path.isdir(parent):
+                dialog.set_current_folder(parent)
+            if save and base:
+                dialog.set_current_name(base)
+
+    for raw_filter in filters:
+        f = Gtk.FileFilter()
+        if "|" in raw_filter:
+            name, patterns = raw_filter.split("|", 1)
+            f.set_name(name.strip())
+        else:
+            patterns = raw_filter
+            f.set_name(patterns.strip())
+        for pat in patterns.split():
+            pat = pat.strip()
+            if pat:
+                f.add_pattern(pat)
+        dialog.add_filter(f)
+
+    response = dialog.run()
+    paths = []
+    if response == Gtk.ResponseType.ACCEPT:
+        if multiple and action == Gtk.FileChooserAction.OPEN:
+            paths = dialog.get_filenames()
+        else:
+            p = dialog.get_filename()
+            if p:
+                paths = [p]
+    dialog.destroy()
+
+    if paths:
+        sys.stdout.write(separator.join(paths) + "\n")
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+EOF
+chmod +x "$STAGE_DIR/zenity-portal.py"
+
 # Desktop entry
 cat << EOF > "$STAGE_DIR/${APP_ID}.desktop"
 [Desktop Entry]
@@ -246,6 +353,7 @@ modules:
       - cp -a bundle/. /app/anx_remix/
       - if [ -d bundle/libexec/wpe-webkit-2.0 ]; then cp -a bundle/libexec/wpe-webkit-2.0 /app/lib/wpe-webkit-2.0; fi
       - install -Dm755 anx-remix-launcher.sh /app/bin/anx-remix
+      - install -Dm755 zenity-portal.py /app/bin/zenity
       - install -Dm644 ${APP_ID}.desktop /app/share/applications/${APP_ID}.desktop
       - install -Dm644 ${APP_ID}.metainfo.xml /app/share/metainfo/${APP_ID}.metainfo.xml
       - install -Dm644 ${APP_ID}.png /app/share/icons/hicolor/512x512/apps/${APP_ID}.png
