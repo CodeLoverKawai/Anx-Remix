@@ -817,6 +817,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     );
 
     return Scaffold(
+      backgroundColor: AnxPlatform.isLinux ? Colors.transparent : null,
       resizeToAvoidBottomInset: false,
       body: Hero(
         tag: widget.heroTag ??

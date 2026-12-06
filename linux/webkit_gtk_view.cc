@@ -173,13 +173,15 @@ static void on_load_changed(WebKitWebView* webview,
 
 static void destroy_webview(AnxWebKitGtkManager* self) {
   if (self->webview != nullptr) {
-    gtk_widget_destroy(self->webview);
+    if (GTK_IS_WIDGET(self->webview)) {
+      gtk_widget_destroy(self->webview);
+    }
     self->webview = nullptr;
   }
-  if (self->fixed_container != nullptr) {
+  if (self->fixed_container != nullptr && GTK_IS_WIDGET(self->fixed_container)) {
     gtk_widget_hide(self->fixed_container);
   }
-  if (self->fl_view != nullptr) {
+  if (self->fl_view != nullptr && GTK_IS_WIDGET(self->fl_view)) {
     gtk_widget_grab_focus(GTK_WIDGET(self->fl_view));
   }
   self->visible = false;
