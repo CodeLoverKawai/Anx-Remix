@@ -95,7 +95,7 @@ rm -rf "$STAGE_DIR" "$FLATPAK_BUILD_DIR"
 mkdir -p "$STAGE_DIR/bundle"
 
 cp -a "$RELEASE_BUNDLE/." "$STAGE_DIR/bundle/"
-cp "$REPO_DIR/assets/icon/Anx-logo.png" "$STAGE_DIR/${APP_ID}.png"
+cp "$REPO_DIR/web/icons/Icon-512.png" "$STAGE_DIR/${APP_ID}.png"
 
 # Bundle WPE WebKit shared libraries (not provided by org.gnome.Platform)
 mkdir -p "$STAGE_DIR/bundle/lib"
