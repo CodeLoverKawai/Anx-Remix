@@ -131,9 +131,9 @@ for _pass in 1 2 3; do
     soname="$(echo "$line" | awk '{print $1}')"
     libpath="$(echo "$line" | awk '{print $3}')"
     [ -z "$soname" ] || [ -z "$libpath" ] || [ ! -e "$libpath" ] && continue
-    # Skip core libc/GL/display libs that must come from the Flatpak runtime
+    # Skip core libc/GL/display libs and absolute loader paths that must come from the Flatpak runtime
     case "$soname" in
-      linux-vdso*|ld-linux*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libstdc++.so*|libgcc_s.so*|libGL*.so*|libEGL*.so*|libGLES*.so*|libvulkan*.so*|libdrm*.so*|libgbm*.so*|libwayland*.so*|libX11*.so*|libxcb*.so*)
+      /*|linux-vdso*|ld-linux*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libstdc++.so*|libgcc_s.so*|libGL*.so*|libEGL*.so*|libGLES*.so*|libvulkan*.so*|libdrm*.so*|libgbm*.so*|libwayland*.so*|libX11*.so*|libxcb*.so*)
         continue
         ;;
     esac
