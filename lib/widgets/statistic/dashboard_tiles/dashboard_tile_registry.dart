@@ -1,14 +1,18 @@
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/dashboard_tile_base.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/books_total_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/completion_progress_tile.dart';
+import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/daily_goal_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/library_totals_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/notes_total_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/period_summary_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/random_highlight_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_days_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_duration_trend_tile.dart';
+import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_habits_tile.dart';
+import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_records_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_streak_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/continue_reading_tile.dart';
+import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/top_authors_tags_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/top_book_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/total_time_tile.dart';
 
@@ -27,10 +31,18 @@ enum StatisticsDashboardTileType {
   completionProgress,
   topBook,
   continueReading,
+  dailyGoal,
+  readingRecords,
+  readingHabits,
+  topAuthorsTags,
 }
 
 /// Default order for dashboard tiles when the user has not customized the layout.
 const List<StatisticsDashboardTileType> defaultStatisticsDashboardTiles = [
+  StatisticsDashboardTileType.dailyGoal,
+  StatisticsDashboardTileType.readingRecords,
+  StatisticsDashboardTileType.readingHabits,
+  StatisticsDashboardTileType.topAuthorsTags,
   StatisticsDashboardTileType.readingDaysTotal,
   StatisticsDashboardTileType.booksTotal,
   StatisticsDashboardTileType.periodSummary,
@@ -59,4 +71,8 @@ final Map<StatisticsDashboardTileType, StatisticsDashboardTileBase>
       const CompletionProgressTile(),
   StatisticsDashboardTileType.topBook: const TopBookTile(),
   StatisticsDashboardTileType.continueReading: const ContinueReadingTile(),
+  StatisticsDashboardTileType.dailyGoal: const DailyGoalTile(),
+  StatisticsDashboardTileType.readingRecords: const ReadingRecordsTile(),
+  StatisticsDashboardTileType.readingHabits: const ReadingHabitsTile(),
+  StatisticsDashboardTileType.topAuthorsTags: const TopAuthorsTagsTile(),
 };

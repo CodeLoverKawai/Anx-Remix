@@ -36,43 +36,55 @@ abstract class StatisticsDashboardTileBase {
   L10n get l10nLocal => L10n.of(navigatorKey.currentContext!);
 
   Widget buildTile(BuildContext context, WidgetRef ref) {
-    return FilledContainer(
-      width: double.infinity,
-      height: double.infinity,
-      radius: 16,
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      child: Stack(
-        children: [
-          Positioned(
-            bottom: -20,
-            right: -20,
-            child: Opacity(
-              opacity: 0.1,
-              child: Transform.rotate(
-                angle: -0.2,
-                child: buildCorner(context, ref),
+    final colorScheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+          width: 1,
+        ),
+      ),
+      child: FilledContainer(
+        width: double.infinity,
+        height: double.infinity,
+        radius: 18,
+        color: colorScheme.surfaceContainer,
+        child: Stack(
+          children: [
+            Positioned(
+              bottom: -20,
+              right: -20,
+              child: Opacity(
+                opacity: 0.08,
+                child: Transform.rotate(
+                  angle: -0.2,
+                  child: buildCorner(context, ref),
+                ),
               ),
             ),
-          ),
-          Container(
-            color: Colors.transparent,
-            padding: const EdgeInsets.all(6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                if (title.isNotEmpty)
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium,
+            Container(
+              color: Colors.transparent,
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (title.isNotEmpty)
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  Expanded(
+                    child: buildContent(context, ref),
                   ),
-                Expanded(
-                  child: buildContent(context, ref),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
