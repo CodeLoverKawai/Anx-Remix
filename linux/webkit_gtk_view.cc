@@ -1,7 +1,8 @@
 #include "webkit_gtk_view.h"
 
-#include <webkit2/webkit2.h>
+#include <gdk/gdkkeysyms.h>
 #include <jsc/jsc.h>
+#include <webkit2/webkit2.h>
 
 #include <cmath>
 #include <cstring>
@@ -72,16 +73,10 @@ static const char* kBridgeInitScript = R"JS(
 )JS";
 
 struct _AnxWebKitGtkManager {
-  GtkOverlay* overlay;
+  GtkBox* root_box;
   FlView* fl_view;
-  GtkWidget* fixed_container;
   GtkWidget* webview;
   FlMethodChannel* channel;
-  bool visible;
-  int x;
-  int y;
-  int width;
-  int height;
 };
 
 static double get_double_arg(FlValue* args, const char* key, double fallback) {
@@ -108,17 +103,6 @@ static const char* get_string_arg(FlValue* args, const char* key) {
     return nullptr;
   }
   return fl_value_get_string(val);
-}
-
-static bool get_bool_arg(FlValue* args, const char* key, bool fallback) {
-  if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
-    return fallback;
-  }
-  FlValue* val = fl_value_lookup_string(args, key);
-  if (val == nullptr || fl_value_get_type(val) != FL_VALUE_TYPE_BOOL) {
-    return fallback;
-  }
-  return fl_value_get_bool(val);
 }
 
 static void on_js_bridge_message(WebKitUserContentManager* /*ucm*/,
@@ -171,6 +155,64 @@ static void on_load_changed(WebKitWebView* webview,
   }
 }
 
+static gboolean on_webview_key_press(GtkWidget* /*widget*/,
+                                     GdkEventKey* event,
+                                     gpointer user_data) {
+  auto* self = static_cast<AnxWebKitGtkManager*>(user_data);
+  if (self == nullptr || self->channel == nullptr) return FALSE;
+
+  if (event->keyval == GDK_KEY_Escape) {
+    fl_method_channel_invoke_method(self->channel, "onEscapeKey", nullptr,
+                                    nullptr, nullptr, nullptr);
+    return TRUE;
+  }
+  return FALSE;
+}
+
+static void apply_layout_mode(AnxWebKitGtkManager* self,
+                              const char* mode,
+                              int flutter_height) {
+  if (self->root_box == nullptr || !GTK_IS_BOX(self->root_box)) return;
+  if (self->fl_view == nullptr || !GTK_IS_WIDGET(self->fl_view)) return;
+
+  GtkWidget* fl_widget = GTK_WIDGET(self->fl_view);
+
+  if (mode != nullptr && strcmp(mode, "fullscreen_book") == 0 &&
+      self->webview != nullptr && GTK_IS_WIDGET(self->webview)) {
+    gtk_widget_hide(fl_widget);
+    gtk_box_set_child_packing(self->root_box, self->webview, TRUE, TRUE, 0,
+                              GTK_PACK_START);
+    gtk_widget_show(self->webview);
+    gtk_widget_grab_focus(self->webview);
+    return;
+  }
+
+  if (mode != nullptr && strcmp(mode, "split_menu") == 0 &&
+      self->webview != nullptr && GTK_IS_WIDGET(self->webview)) {
+    int h = flutter_height > 80 ? flutter_height : 320;
+    gtk_box_set_child_packing(self->root_box, self->webview, TRUE, TRUE, 0,
+                              GTK_PACK_START);
+    gtk_widget_show(self->webview);
+
+    gtk_widget_set_size_request(fl_widget, -1, h);
+    gtk_box_set_child_packing(self->root_box, fl_widget, FALSE, TRUE, 0,
+                              GTK_PACK_END);
+    gtk_widget_show(fl_widget);
+    gtk_widget_grab_focus(fl_widget);
+    return;
+  }
+
+  // Default: "fullscreen_flutter"
+  if (self->webview != nullptr && GTK_IS_WIDGET(self->webview)) {
+    gtk_widget_hide(self->webview);
+  }
+  gtk_widget_set_size_request(fl_widget, -1, -1);
+  gtk_box_set_child_packing(self->root_box, fl_widget, TRUE, TRUE, 0,
+                            GTK_PACK_END);
+  gtk_widget_show(fl_widget);
+  gtk_widget_grab_focus(fl_widget);
+}
+
 static void destroy_webview(AnxWebKitGtkManager* self) {
   if (self->webview != nullptr) {
     if (GTK_IS_WIDGET(self->webview)) {
@@ -178,47 +220,11 @@ static void destroy_webview(AnxWebKitGtkManager* self) {
     }
     self->webview = nullptr;
   }
-  if (self->fixed_container != nullptr && GTK_IS_WIDGET(self->fixed_container)) {
-    gtk_widget_hide(self->fixed_container);
-  }
-  if (self->fl_view != nullptr && GTK_IS_WIDGET(self->fl_view)) {
-    gtk_widget_grab_focus(GTK_WIDGET(self->fl_view));
-  }
-  self->visible = false;
-}
-
-static void apply_bounds(AnxWebKitGtkManager* self) {
-  if (self->webview == nullptr || self->fixed_container == nullptr) return;
-  int w = self->width > 1 ? self->width : 1;
-  int h = self->height > 1 ? self->height : 1;
-  gtk_fixed_move(GTK_FIXED(self->fixed_container), self->webview, self->x, self->y);
-  gtk_widget_set_size_request(self->webview, w, h);
-}
-
-static void apply_visibility(AnxWebKitGtkManager* self) {
-  if (self->fixed_container == nullptr) return;
-  if (self->visible && self->webview != nullptr) {
-    gtk_widget_show(self->fixed_container);
-    gtk_widget_show(self->webview);
-  } else {
-    if (self->webview != nullptr) {
-      gtk_widget_hide(self->webview);
-    }
-    gtk_widget_hide(self->fixed_container);
-    if (self->fl_view != nullptr) {
-      gtk_widget_grab_focus(GTK_WIDGET(self->fl_view));
-    }
-  }
+  apply_layout_mode(self, "fullscreen_flutter", -1);
 }
 
 static void ensure_webview(AnxWebKitGtkManager* self) {
   if (self->webview != nullptr) return;
-
-  if (self->fixed_container == nullptr) {
-    self->fixed_container = gtk_fixed_new();
-    gtk_overlay_add_overlay(self->overlay, self->fixed_container);
-    gtk_overlay_set_overlay_pass_through(self->overlay, self->fixed_container, FALSE);
-  }
 
   WebKitUserContentManager* ucm = webkit_user_content_manager_new();
   WebKitUserScript* bridge_script = webkit_user_script_new(
@@ -241,7 +247,8 @@ static void ensure_webview(AnxWebKitGtkManager* self) {
   self->webview = webkit_web_view_new_with_user_content_manager(ucm);
   g_object_unref(ucm);
 
-  WebKitSettings* settings = webkit_web_view_get_settings(WEBKIT_WEB_VIEW(self->webview));
+  WebKitSettings* settings =
+      webkit_web_view_get_settings(WEBKIT_WEB_VIEW(self->webview));
   webkit_settings_set_enable_javascript(settings, TRUE);
   webkit_settings_set_allow_file_access_from_file_urls(settings, TRUE);
   webkit_settings_set_allow_universal_access_from_file_urls(settings, TRUE);
@@ -250,9 +257,10 @@ static void ensure_webview(AnxWebKitGtkManager* self) {
 
   g_signal_connect(self->webview, "load-changed",
                    G_CALLBACK(on_load_changed), self);
+  g_signal_connect(self->webview, "key-press-event",
+                   G_CALLBACK(on_webview_key_press), self);
 
-  gtk_fixed_put(GTK_FIXED(self->fixed_container), self->webview, self->x, self->y);
-  apply_bounds(self);
+  gtk_box_pack_start(self->root_box, self->webview, TRUE, TRUE, 0);
 }
 
 static void on_eval_js_finished(GObject* source_object,
@@ -268,7 +276,8 @@ static void on_eval_js_finished(GObject* source_object,
     return;
   }
 
-  if (value == nullptr || jsc_value_is_undefined(value) || jsc_value_is_null(value)) {
+  if (value == nullptr || jsc_value_is_undefined(value) ||
+      jsc_value_is_null(value)) {
     if (value != nullptr) g_object_unref(value);
     fl_method_call_respond_success(method_call, nullptr, nullptr);
     return;
@@ -302,7 +311,8 @@ static void on_call_async_js_finished(GObject* source_object,
   }
 
   g_autoptr(FlValue) map = fl_value_new_map();
-  if (value != nullptr && !jsc_value_is_undefined(value) && !jsc_value_is_null(value)) {
+  if (value != nullptr && !jsc_value_is_undefined(value) &&
+      !jsc_value_is_null(value)) {
     gchar* json_str = jsc_value_to_json(value, 0);
     if (json_str != nullptr) {
       fl_value_set_string_take(map, "valueJson", fl_value_new_string(json_str));
@@ -321,21 +331,27 @@ static void method_call_cb(FlMethodChannel* /*channel*/,
   FlValue* args = fl_method_call_get_args(method_call);
 
   if (strcmp(method, "create") == 0) {
-    self->x = static_cast<int>(std::round(get_double_arg(args, "x", 0)));
-    self->y = static_cast<int>(std::round(get_double_arg(args, "y", 0)));
-    self->width = static_cast<int>(std::round(get_double_arg(args, "width", 800)));
-    self->height = static_cast<int>(std::round(get_double_arg(args, "height", 600)));
-    self->visible = get_bool_arg(args, "visible", true);
+    const char* url = get_string_arg(args, "url");
+    const char* mode = get_string_arg(args, "mode");
+    int flutter_height =
+        static_cast<int>(std::round(get_double_arg(args, "flutterHeight", 320)));
 
     destroy_webview(self);
     ensure_webview(self);
-    apply_bounds(self);
-    apply_visibility(self);
+    apply_layout_mode(self, mode ? mode : "fullscreen_book", flutter_height);
 
-    const char* url = get_string_arg(args, "url");
     if (url != nullptr && url[0] != '\0') {
       webkit_web_view_load_uri(WEBKIT_WEB_VIEW(self->webview), url);
     }
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+    return;
+  }
+
+  if (strcmp(method, "setLayoutMode") == 0) {
+    const char* mode = get_string_arg(args, "mode");
+    int flutter_height =
+        static_cast<int>(std::round(get_double_arg(args, "flutterHeight", 320)));
+    apply_layout_mode(self, mode ? mode : "fullscreen_flutter", flutter_height);
     fl_method_call_respond_success(method_call, nullptr, nullptr);
     return;
   }
@@ -344,39 +360,6 @@ static void method_call_cb(FlMethodChannel* /*channel*/,
     const char* url = get_string_arg(args, "url");
     if (self->webview != nullptr && url != nullptr && url[0] != '\0') {
       webkit_web_view_load_uri(WEBKIT_WEB_VIEW(self->webview), url);
-    }
-    fl_method_call_respond_success(method_call, nullptr, nullptr);
-    return;
-  }
-
-  if (strcmp(method, "setBounds") == 0) {
-    self->x = static_cast<int>(std::round(get_double_arg(args, "x", self->x)));
-    self->y = static_cast<int>(std::round(get_double_arg(args, "y", self->y)));
-    self->width = static_cast<int>(std::round(get_double_arg(args, "width", self->width)));
-    self->height = static_cast<int>(std::round(get_double_arg(args, "height", self->height)));
-    apply_bounds(self);
-    fl_method_call_respond_success(method_call, nullptr, nullptr);
-    return;
-  }
-
-  if (strcmp(method, "setVisible") == 0) {
-    self->visible = get_bool_arg(args, "visible", true);
-    apply_visibility(self);
-    fl_method_call_respond_success(method_call, nullptr, nullptr);
-    return;
-  }
-
-  if (strcmp(method, "setInputPassthrough") == 0) {
-    bool passthrough = get_bool_arg(args, "passthrough", false);
-    if (self->fixed_container != nullptr && self->overlay != nullptr) {
-      gtk_overlay_set_overlay_pass_through(
-          self->overlay, self->fixed_container, passthrough ? TRUE : FALSE);
-    }
-    if (self->webview != nullptr) {
-      gtk_widget_set_sensitive(self->webview, passthrough ? FALSE : TRUE);
-    }
-    if (passthrough && self->fl_view != nullptr) {
-      gtk_widget_grab_focus(GTK_WIDGET(self->fl_view));
     }
     fl_method_call_respond_success(method_call, nullptr, nullptr);
     return;
@@ -408,15 +391,12 @@ static void method_call_cb(FlMethodChannel* /*channel*/,
       fl_method_call_respond_success(method_call, nullptr, nullptr);
       return;
     }
-    // Wrap arguments JSON parsing so all named keys become local variables
-    // matching flutter_inappwebview's callAsyncJavaScript semantics.
     std::string wrapper = "const __anxArgs = ";
     wrapper += (args_json && args_json[0] != '\0') ? args_json : "{}";
     wrapper += ";\n";
     wrapper += "const __anxKeys = Object.keys(__anxArgs);\n";
     wrapper += "const __anxVals = __anxKeys.map(k => __anxArgs[k]);\n";
     wrapper += "const __anxFn = Object.getPrototypeOf(async function(){}).constructor(...__anxKeys, ";
-    // Safely embed body via JSON-like escaping using a GVariant string argument
     GVariantBuilder builder;
     g_variant_builder_init(&builder, G_VARIANT_TYPE_VARDICT);
     g_variant_builder_add(&builder, "{sv}", "__anxBody", g_variant_new_string(body));
@@ -476,24 +456,20 @@ static void method_call_cb(FlMethodChannel* /*channel*/,
   fl_method_call_respond_not_implemented(method_call, nullptr);
 }
 
-AnxWebKitGtkManager* anx_webkit_gtk_manager_new(GtkOverlay* overlay,
+AnxWebKitGtkManager* anx_webkit_gtk_manager_new(GtkBox* root_box,
                                                 FlView* fl_view) {
   auto* self = new AnxWebKitGtkManager();
-  self->overlay = overlay;
+  self->root_box = root_box;
   self->fl_view = fl_view;
-  self->fixed_container = nullptr;
   self->webview = nullptr;
-  self->visible = false;
-  self->x = 0;
-  self->y = 0;
-  self->width = 1;
-  self->height = 1;
 
   FlEngine* engine = fl_view_get_engine(fl_view);
   FlBinaryMessenger* messenger = fl_engine_get_binary_messenger(engine);
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
-  self->channel = fl_method_channel_new(messenger, kChannelName, FL_METHOD_CODEC(codec));
-  fl_method_channel_set_method_call_handler(self->channel, method_call_cb, self, nullptr);
+  self->channel =
+      fl_method_channel_new(messenger, kChannelName, FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->channel, method_call_cb, self,
+                                            nullptr);
 
   return self;
 }
@@ -501,7 +477,8 @@ AnxWebKitGtkManager* anx_webkit_gtk_manager_new(GtkOverlay* overlay,
 void anx_webkit_gtk_manager_free(AnxWebKitGtkManager* manager) {
   if (manager == nullptr) return;
   if (manager->channel != nullptr) {
-    fl_method_channel_set_method_call_handler(manager->channel, nullptr, nullptr, nullptr);
+    fl_method_channel_set_method_call_handler(manager->channel, nullptr,
+                                              nullptr, nullptr);
     g_object_unref(manager->channel);
     manager->channel = nullptr;
   }

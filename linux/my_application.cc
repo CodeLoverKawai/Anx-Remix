@@ -43,17 +43,15 @@ static void my_application_activate(GApplication* application) {
   }
 
   FlView* view = fl_view_new(project);
-  GdkRGBA transparent = {0.0, 0.0, 0.0, 0.0};
-  fl_view_set_background_color(view, &transparent);
   gtk_widget_show(GTK_WIDGET(view));
 
-  GtkOverlay* overlay = GTK_OVERLAY(gtk_overlay_new());
-  gtk_container_add(GTK_CONTAINER(overlay), GTK_WIDGET(view));
-  gtk_widget_show(GTK_WIDGET(overlay));
-  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(overlay));
+  GtkBox* root_box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
+  gtk_box_pack_end(root_box, GTK_WIDGET(view), TRUE, TRUE, 0);
+  gtk_widget_show(GTK_WIDGET(root_box));
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(root_box));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-  self->webkit_manager = anx_webkit_gtk_manager_new(overlay, view);
+  self->webkit_manager = anx_webkit_gtk_manager_new(root_box, view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

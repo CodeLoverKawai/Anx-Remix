@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui';
 
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:flutter/services.dart';
@@ -7,11 +6,20 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 typedef AnxJsHandlerCallback = dynamic Function(List<dynamic> args);
 
+enum LinuxWebKitLayoutMode {
+  fullscreenBook('fullscreen_book'),
+  splitMenu('split_menu'),
+  fullscreenFlutter('fullscreen_flutter');
+
+  const LinuxWebKitLayoutMode(this.nativeValue);
+  final String nativeValue;
+}
+
 /// Platform-agnostic WebView controller used by [EpubPlayer].
 ///
 /// On Android, iOS, macOS, Windows, and Web this delegates directly to
 /// [InAppWebViewController]. On Linux it talks to the native WebKitGTK 4.1
-/// overlay hosted inside `linux/webkit_gtk_view.cc`.
+/// non-overlapping GtkBox host in `linux/webkit_gtk_view.cc`.
 abstract class AnxWebViewController {
   Future<dynamic> evaluateJavascript({required String source});
 
@@ -24,10 +32,6 @@ abstract class AnxWebViewController {
     required String handlerName,
     required AnxJsHandlerCallback callback,
   });
-
-  Future<void> setVisible(bool visible) async {}
-
-  Future<void> setBounds(Rect bounds) async {}
 
   Future<void> dispose() async {}
 
@@ -74,6 +78,7 @@ class LinuxWebKitController extends AnxWebViewController {
   LinuxWebKitController({
     this.onLoadStop,
     this.onConsoleMessage,
+    this.onEscapeKey,
   }) {
     _channel.setMethodCallHandler(_handleNativeCall);
   }
@@ -83,6 +88,7 @@ class LinuxWebKitController extends AnxWebViewController {
 
   final void Function(LinuxWebKitController controller, String uri)? onLoadStop;
   final void Function(String level, String message)? onConsoleMessage;
+  final VoidCallback? onEscapeKey;
 
   final Map<String, AnxJsHandlerCallback> _handlers = {};
   bool _disposed = false;
@@ -93,6 +99,11 @@ class LinuxWebKitController extends AnxWebViewController {
     if (call.method == 'onLoadStop') {
       final uri = call.arguments as String? ?? '';
       onLoadStop?.call(this, uri);
+      return null;
+    }
+
+    if (call.method == 'onEscapeKey') {
+      onEscapeKey?.call();
       return null;
     }
 
@@ -136,7 +147,8 @@ class LinuxWebKitController extends AnxWebViewController {
     return null;
   }
 
-  Future<void> _resolveHandler(int id, String? resultJson, String? error) async {
+  Future<void> _resolveHandler(
+      int id, String? resultJson, String? error) async {
     if (_disposed) return;
     try {
       await _channel.invokeMethod('resolveJsHandler', {
@@ -149,41 +161,26 @@ class LinuxWebKitController extends AnxWebViewController {
 
   Future<void> create({
     required String url,
-    required Rect bounds,
-    required bool visible,
+    required LinuxWebKitLayoutMode mode,
+    double flutterHeight = 320,
   }) async {
     if (_disposed) return;
     await _channel.invokeMethod('create', {
       'url': url,
-      'x': bounds.left,
-      'y': bounds.top,
-      'width': bounds.width,
-      'height': bounds.height,
-      'visible': visible,
+      'mode': mode.nativeValue,
+      'flutterHeight': flutterHeight,
     });
   }
 
-  @override
-  Future<void> setBounds(Rect bounds) async {
+  Future<void> setLayoutMode(
+    LinuxWebKitLayoutMode mode, {
+    double flutterHeight = 320,
+  }) async {
     if (_disposed) return;
-    await _channel.invokeMethod('setBounds', {
-      'x': bounds.left,
-      'y': bounds.top,
-      'width': bounds.width,
-      'height': bounds.height,
+    await _channel.invokeMethod('setLayoutMode', {
+      'mode': mode.nativeValue,
+      'flutterHeight': flutterHeight,
     });
-  }
-
-  @override
-  Future<void> setVisible(bool visible) async {
-    if (_disposed) return;
-    await _channel.invokeMethod('setVisible', {'visible': visible});
-  }
-
-  Future<void> setInputPassthrough(bool passthrough) async {
-    if (_disposed) return;
-    await _channel
-        .invokeMethod('setInputPassthrough', {'passthrough': passthrough});
   }
 
   @override
@@ -217,8 +214,9 @@ class LinuxWebKitController extends AnxWebViewController {
       if (res == null) return null;
       final error = res['error'] as String?;
       final valueJson = res['valueJson'] as String?;
-      final dynamic value =
-          (valueJson != null && valueJson.isNotEmpty) ? jsonDecode(valueJson) : null;
+      final dynamic value = (valueJson != null && valueJson.isNotEmpty)
+          ? jsonDecode(valueJson)
+          : null;
       return CallAsyncJavaScriptResult(value: value, error: error);
     } catch (e) {
       return CallAsyncJavaScriptResult(value: null, error: e.toString());

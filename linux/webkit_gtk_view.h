@@ -8,7 +8,7 @@ G_BEGIN_DECLS
 
 typedef struct _AnxWebKitGtkManager AnxWebKitGtkManager;
 
-AnxWebKitGtkManager* anx_webkit_gtk_manager_new(GtkOverlay* overlay,
+AnxWebKitGtkManager* anx_webkit_gtk_manager_new(GtkBox* root_box,
                                                 FlView* fl_view);
 void anx_webkit_gtk_manager_free(AnxWebKitGtkManager* manager);
 

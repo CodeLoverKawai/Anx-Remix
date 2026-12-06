@@ -86,12 +86,20 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     with TickerProviderStateMixin {
   late AnxWebViewController webViewController;
   bool _isWebViewReady = false;
-  bool _linuxInputPassthrough = false;
+  LinuxWebKitLayoutMode _linuxLayoutMode = LinuxWebKitLayoutMode.fullscreenBook;
+  double _linuxFlutterHeight = 360;
 
-  void setLinuxInputPassthrough(bool passthrough) {
-    if (!AnxPlatform.isLinux || _linuxInputPassthrough == passthrough) return;
+  void setLinuxLayoutMode(
+    LinuxWebKitLayoutMode mode, {
+    double flutterHeight = 360,
+  }) {
+    if (!AnxPlatform.isLinux) return;
+    if (_linuxLayoutMode == mode && _linuxFlutterHeight == flutterHeight) {
+      return;
+    }
     setState(() {
-      _linuxInputPassthrough = passthrough;
+      _linuxLayoutMode = mode;
+      _linuxFlutterHeight = flutterHeight;
     });
   }
   late ContextMenu contextMenu;
@@ -1263,12 +1271,20 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     );
 
     if (AnxPlatform.isLinux) {
+      final effectiveMode = !_isTopOfNavigationStack
+          ? LinuxWebKitLayoutMode.fullscreenFlutter
+          : _linuxLayoutMode;
       return SizedBox.expand(
         child: LinuxWebKitView(
           initialUrl: generatedUrl,
-          visible: true,
-          inputPassthrough: !_isTopOfNavigationStack || _linuxInputPassthrough,
+          layoutMode: effectiveMode,
+          flutterHeight: _linuxFlutterHeight,
           onLoadStop: (controller) => onWebViewCreated(controller),
+          onEscapeKey: () {
+            widget.showOrHideAppBarAndBottomBar(
+              _linuxLayoutMode == LinuxWebKitLayoutMode.fullscreenBook,
+            );
+          },
         ),
       );
     }
@@ -1320,7 +1336,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
         _handlePointerEvents(event);
       },
       child: Scaffold(
-        backgroundColor: AnxPlatform.isLinux ? Colors.transparent : null,
         resizeToAvoidBottomInset: false,
         body: Stack(
           children: [

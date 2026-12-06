@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:anx_reader/config/shared_preference_provider.dart';
+import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
 import 'package:anx_reader/dao/reading_time.dart';
 import 'package:anx_reader/dao/theme.dart';
 import 'package:anx_reader/enums/ai_panel_position.dart';
@@ -330,7 +331,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       bottomBarOffstage = false;
       _releaseReaderFocus();
     });
-    epubPlayerKey.currentState?.setLinuxInputPassthrough(true);
+    epubPlayerKey.currentState?.setLinuxLayoutMode(
+      LinuxWebKitLayoutMode.splitMenu,
+      flutterHeight: 380,
+    );
   }
 
   void hideBottomBar() {
@@ -342,7 +346,9 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       }
       _requestReaderFocus();
     });
-    epubPlayerKey.currentState?.setLinuxInputPassthrough(false);
+    epubPlayerKey.currentState?.setLinuxLayoutMode(
+      LinuxWebKitLayoutMode.fullscreenBook,
+    );
   }
 
   void showOrHideAppBarAndBottomBar(bool show) {
@@ -817,7 +823,6 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     );
 
     return Scaffold(
-      backgroundColor: AnxPlatform.isLinux ? Colors.transparent : null,
       resizeToAvoidBottomInset: false,
       body: Hero(
         tag: widget.heroTag ??
@@ -828,12 +833,21 @@ class ReadingPageState extends ConsumerState<ReadingPage>
             height: MediaQuery.of(context).size.height,
             width: MediaQuery.of(context).size.width,
             child: Scaffold(
-              backgroundColor: AnxPlatform.isLinux ? Colors.transparent : null,
               key: _scaffoldKey,
               resizeToAvoidBottomInset: false,
               onDrawerChanged: (isOpened) {
-                epubPlayerKey.currentState
-                    ?.setLinuxInputPassthrough(isOpened || !bottomBarOffstage);
+                if (isOpened) {
+                  epubPlayerKey.currentState?.setLinuxLayoutMode(
+                    LinuxWebKitLayoutMode.fullscreenFlutter,
+                  );
+                } else {
+                  epubPlayerKey.currentState?.setLinuxLayoutMode(
+                    bottomBarOffstage
+                        ? LinuxWebKitLayoutMode.fullscreenBook
+                        : LinuxWebKitLayoutMode.splitMenu,
+                    flutterHeight: 380,
+                  );
+                }
               },
               drawer: PointerInterceptor(
                 child: Drawer(
