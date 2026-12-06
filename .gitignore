@@ -75,6 +75,7 @@ google_service_account.json
 # Custom Binaries
 Anx_Remix-*.AppImage
 Anx_Remix-*.apk
+Anx_Remix-*.flatpak
 Anx_Remix_Test-*.AppImage
 
 # Foliate-js build dependencies

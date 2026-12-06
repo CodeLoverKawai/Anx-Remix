@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build a standalone Flatpak bundle (.flatpak) for Anx Remix from the Flutter Linux release bundle.
+# Usage:
+#   ./scripts/build_flatpak.sh                  # Build Flutter Linux release + .flatpak bundle
+#   ./scripts/build_flatpak.sh --skip-build     # Reuse existing build/linux/x64/release/bundle
+#   ./scripts/build_flatpak.sh --install        # Also install the generated .flatpak for the current user
+#   RUNTIME_VERSION=47 ./scripts/build_flatpak.sh
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_ID="com.pitufus.anx_remix"
+BINARY_NAME="anx_remix"
+RUNTIME="org.gnome.Platform"
+SDK="org.gnome.Sdk"
+RUNTIME_VERSION="${RUNTIME_VERSION:-48}"
+
+SKIP_BUILD=false
+DO_INSTALL=false
+
+for arg in "$@"; do
+  case "$arg" in
+    --skip-build) SKIP_BUILD=true ;;
+    --install) DO_INSTALL=true ;;
+    -h|--help)
+      sed -n '3,9p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+# Locate Flutter binary
+FLUTTER_BIN="$(command -v flutter || true)"
+if [ -z "$FLUTTER_BIN" ] && [ -x "/opt/flutter/bin/flutter" ]; then
+  FLUTTER_BIN="/opt/flutter/bin/flutter"
+fi
+
+# Check required Flatpak tools
+if ! command -v flatpak >/dev/null 2>&1; then
+  echo "Error: 'flatpak' is not installed." >&2
+  exit 1
+fi
+if ! command -v flatpak-builder >/dev/null 2>&1; then
+  echo "Error: 'flatpak-builder' is not installed." >&2
+  echo "Install it first, e.g.:" >&2
+  echo "  Arch/CachyOS: sudo pacman -S flatpak-builder" >&2
+  echo "  Fedora:       sudo dnf install flatpak-builder" >&2
+  echo "  Debian/Ubuntu: sudo apt install flatpak-builder" >&2
+  exit 1
+fi
+
+# Read version from pubspec.yaml (e.g., 1.16.1+6)
+VERSION="$(grep -E '^version:' "$REPO_DIR/pubspec.yaml" | head -n 1 | awk '{print $2}' | tr -d '\r')"
+VERSION="${VERSION:-0.0.0}"
+APPSTREAM_VERSION="${VERSION%%+*}"
+
+BUILD_DIR="$REPO_DIR/build/flatpak"
+STAGE_DIR="$BUILD_DIR/stage"
+FLATPAK_BUILD_DIR="$BUILD_DIR/build-dir"
+OSTREE_REPO="$BUILD_DIR/repo"
+RELEASE_BUNDLE="$REPO_DIR/build/linux/x64/release/bundle"
+OUTPUT_FLATPAK="$REPO_DIR/Anx_Remix-${VERSION}-x86_64.flatpak"
+
+if [ "$SKIP_BUILD" = false ]; then
+  if [ -z "$FLUTTER_BIN" ]; then
+    echo "Error: 'flutter' not found in PATH or /opt/flutter/bin/flutter." >&2
+    exit 1
+  fi
+  echo "=== [1/5] Building Flutter Linux release ($VERSION) ==="
+  (cd "$REPO_DIR" && "$FLUTTER_BIN" build linux --release)
+else
+  echo "=== [1/5] Skipping Flutter build (--skip-build) ==="
+fi
+
+if [ ! -x "$RELEASE_BUNDLE/$BINARY_NAME" ]; then
+  echo "Error: Linux release bundle not found at $RELEASE_BUNDLE/$BINARY_NAME" >&2
+  echo "Run without --skip-build first." >&2
+  exit 1
+fi
+
+echo "=== [2/5] Checking Flatpak runtime ($RUNTIME//$RUNTIME_VERSION) ==="
+if ! flatpak info "$RUNTIME//$RUNTIME_VERSION" >/dev/null 2>&1 || \
+   ! flatpak info "$SDK//$RUNTIME_VERSION" >/dev/null 2>&1; then
+  echo "Installing $RUNTIME//$RUNTIME_VERSION and $SDK//$RUNTIME_VERSION from flathub (user)..."
+  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  flatpak install --user -y flathub "$RUNTIME//$RUNTIME_VERSION" "$SDK//$RUNTIME_VERSION"
+fi
+
+echo "=== [3/5] Preparing Flatpak staging files ==="
+rm -rf "$STAGE_DIR" "$FLATPAK_BUILD_DIR"
+mkdir -p "$STAGE_DIR/bundle"
+
+cp -a "$RELEASE_BUNDLE/." "$STAGE_DIR/bundle/"
+cp "$REPO_DIR/assets/icon/Anx-logo.png" "$STAGE_DIR/${APP_ID}.png"
+
+# Launcher script inside Flatpak sandbox
+cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
+#!/bin/sh
+export LD_LIBRARY_PATH="/app/anx_remix/lib:${LD_LIBRARY_PATH:-}"
+
+if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
+  export WEBKIT_DISABLE_DMABUF_RENDERER=1
+fi
+
+exec /app/anx_remix/anx_remix "$@"
+EOF
+chmod +x "$STAGE_DIR/anx-remix-launcher.sh"
+
+# Desktop entry
+cat << EOF > "$STAGE_DIR/${APP_ID}.desktop"
+[Desktop Entry]
+Name=Anx Remix
+Comment=A clean, modern e-book reader with AI, TTS, and reading statistics.
+Exec=anx-remix %U
+Icon=${APP_ID}
+Type=Application
+Terminal=false
+Categories=Office;Viewer;Education;
+MimeType=application/epub+zip;application/pdf;text/markdown;text/plain;
+StartupWMClass=${BINARY_NAME}
+EOF
+
+# AppStream metainfo
+cat << EOF > "$STAGE_DIR/${APP_ID}.metainfo.xml"
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>${APP_ID}</id>
+  <name>Anx Remix</name>
+  <summary>Modern multi-format e-book reader with AI, TTS, and statistics</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <launchable type="desktop-id">${APP_ID}.desktop</launchable>
+  <description>
+    <p>Anx Remix is a modern e-book reader supporting EPUB, PDF, MOBI, AZW3, FB2, TXT, and Markdown with KaTeX, Mermaid diagrams, Text-to-Speech, AI assistance, WebDAV sync, and reading analytics.</p>
+  </description>
+  <releases>
+    <release version="${APPSTREAM_VERSION}" date="$(date +%Y-%m-%d)"/>
+  </releases>
+</component>
+EOF
+
+# Flatpak manifest
+cat << EOF > "$STAGE_DIR/${APP_ID}.yml"
+app-id: ${APP_ID}
+runtime: ${RUNTIME}
+runtime-version: '${RUNTIME_VERSION}'
+sdk: ${SDK}
+command: anx-remix
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-download
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --talk-name=org.freedesktop.secrets
+modules:
+  - name: anx_remix
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/anx_remix /app/bin /app/share/applications /app/share/metainfo /app/share/icons/hicolor/512x512/apps
+      - cp -a bundle/. /app/anx_remix/
+      - install -Dm755 anx-remix-launcher.sh /app/bin/anx-remix
+      - install -Dm644 ${APP_ID}.desktop /app/share/applications/${APP_ID}.desktop
+      - install -Dm644 ${APP_ID}.metainfo.xml /app/share/metainfo/${APP_ID}.metainfo.xml
+      - install -Dm644 ${APP_ID}.png /app/share/icons/hicolor/512x512/apps/${APP_ID}.png
+    sources:
+      - type: dir
+        path: .
+EOF
+
+echo "=== [4/5] Building Flatpak with flatpak-builder ==="
+flatpak-builder \
+  --user \
+  --force-clean \
+  --repo="$OSTREE_REPO" \
+  "$FLATPAK_BUILD_DIR" \
+  "$STAGE_DIR/${APP_ID}.yml"
+
+echo "=== [5/5] Creating standalone bundle: $OUTPUT_FLATPAK ==="
+flatpak build-bundle \
+  "$OSTREE_REPO" \
+  "$OUTPUT_FLATPAK" \
+  "$APP_ID" \
+  --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+
+echo "=== Flatpak successfully created: $OUTPUT_FLATPAK ==="
+
+if [ "$DO_INSTALL" = true ]; then
+  echo "=== Installing $OUTPUT_FLATPAK for current user ==="
+  flatpak install --user --reinstall -y "$OUTPUT_FLATPAK"
+  echo "Run with: flatpak run $APP_ID"
+fi
