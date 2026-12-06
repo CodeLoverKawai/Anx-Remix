@@ -35,6 +35,13 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);
 
+  // Use hardware-accelerated Skia OpenGL instead of Impeller OpenGL ES on Linux:
+  // Impeller GLES triggers GL_INVALID_VALUE (0x501) in FlPixelBufferTexture and
+  // black EGLImage textures with flutter_inappwebview_linux (WPE WebKit) on AMD/NVIDIA.
+  if (g_getenv("ANX_ENABLE_IMPELLER") == nullptr) {
+    fl_dart_project_set_enable_impeller(project, FALSE);
+  }
+
   FlView* view = fl_view_new(project);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
