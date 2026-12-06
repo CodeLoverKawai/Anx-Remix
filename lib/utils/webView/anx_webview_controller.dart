@@ -180,6 +180,12 @@ class LinuxWebKitController extends AnxWebViewController {
     await _channel.invokeMethod('setVisible', {'visible': visible});
   }
 
+  Future<void> setInputPassthrough(bool passthrough) async {
+    if (_disposed) return;
+    await _channel
+        .invokeMethod('setInputPassthrough', {'passthrough': passthrough});
+  }
+
   @override
   Future<dynamic> evaluateJavascript({required String source}) async {
     if (_disposed) return null;

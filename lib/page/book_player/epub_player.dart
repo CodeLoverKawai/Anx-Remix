@@ -86,12 +86,12 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     with TickerProviderStateMixin {
   late AnxWebViewController webViewController;
   bool _isWebViewReady = false;
-  bool _linuxWebViewVisible = true;
+  bool _linuxInputPassthrough = false;
 
-  void setLinuxWebViewVisible(bool visible) {
-    if (!AnxPlatform.isLinux || _linuxWebViewVisible == visible) return;
+  void setLinuxInputPassthrough(bool passthrough) {
+    if (!AnxPlatform.isLinux || _linuxInputPassthrough == passthrough) return;
     setState(() {
-      _linuxWebViewVisible = visible;
+      _linuxInputPassthrough = passthrough;
     });
   }
   late ContextMenu contextMenu;
@@ -1266,7 +1266,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
       return SizedBox.expand(
         child: LinuxWebKitView(
           initialUrl: generatedUrl,
-          visible: _isTopOfNavigationStack && _linuxWebViewVisible,
+          visible: true,
+          inputPassthrough: !_isTopOfNavigationStack || _linuxInputPassthrough,
           onLoadStop: (controller) => onWebViewCreated(controller),
         ),
       );
@@ -1319,6 +1320,7 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
         _handlePointerEvents(event);
       },
       child: Scaffold(
+        backgroundColor: AnxPlatform.isLinux ? Colors.transparent : null,
         resizeToAvoidBottomInset: false,
         body: Stack(
           children: [

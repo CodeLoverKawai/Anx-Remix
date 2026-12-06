@@ -9,11 +9,13 @@ class LinuxWebKitView extends StatefulWidget {
     super.key,
     required this.initialUrl,
     required this.visible,
+    this.inputPassthrough = false,
     required this.onLoadStop,
   });
 
   final String initialUrl;
   final bool visible;
+  final bool inputPassthrough;
   final void Function(AnxWebViewController controller) onLoadStop;
 
   @override
@@ -53,6 +55,9 @@ class _LinuxWebKitViewState extends State<LinuxWebKitView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visible != widget.visible && _created) {
       _controller.setVisible(widget.visible);
+    }
+    if (oldWidget.inputPassthrough != widget.inputPassthrough && _created) {
+      _controller.setInputPassthrough(widget.inputPassthrough);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncGeometry());
   }

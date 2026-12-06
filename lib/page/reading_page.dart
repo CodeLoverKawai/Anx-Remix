@@ -330,7 +330,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       bottomBarOffstage = false;
       _releaseReaderFocus();
     });
-    epubPlayerKey.currentState?.setLinuxWebViewVisible(false);
+    epubPlayerKey.currentState?.setLinuxInputPassthrough(true);
   }
 
   void hideBottomBar() {
@@ -342,7 +342,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       }
       _requestReaderFocus();
     });
-    epubPlayerKey.currentState?.setLinuxWebViewVisible(true);
+    epubPlayerKey.currentState?.setLinuxInputPassthrough(false);
   }
 
   void showOrHideAppBarAndBottomBar(bool show) {
@@ -827,11 +827,12 @@ class ReadingPageState extends ConsumerState<ReadingPage>
             height: MediaQuery.of(context).size.height,
             width: MediaQuery.of(context).size.width,
             child: Scaffold(
+              backgroundColor: AnxPlatform.isLinux ? Colors.transparent : null,
               key: _scaffoldKey,
               resizeToAvoidBottomInset: false,
               onDrawerChanged: (isOpened) {
                 epubPlayerKey.currentState
-                    ?.setLinuxWebViewVisible(!isOpened && bottomBarOffstage);
+                    ?.setLinuxInputPassthrough(isOpened || !bottomBarOffstage);
               },
               drawer: PointerInterceptor(
                 child: Drawer(

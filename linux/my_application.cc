@@ -43,6 +43,8 @@ static void my_application_activate(GApplication* application) {
   }
 
   FlView* view = fl_view_new(project);
+  GdkRGBA transparent = {0.0, 0.0, 0.0, 0.0};
+  fl_view_set_background_color(view, &transparent);
   gtk_widget_show(GTK_WIDGET(view));
 
   GtkOverlay* overlay = GTK_OVERLAY(gtk_overlay_new());

@@ -245,8 +245,6 @@ static void ensure_webview(AnxWebKitGtkManager* self) {
   webkit_settings_set_allow_universal_access_from_file_urls(settings, TRUE);
   webkit_settings_set_enable_developer_extras(settings, TRUE);
   webkit_settings_set_enable_webgl(settings, TRUE);
-  webkit_settings_set_hardware_acceleration_policy(
-      settings, WEBKIT_HARDWARE_ACCELERATION_POLICY_ON_DEMAND);
 
   g_signal_connect(self->webview, "load-changed",
                    G_CALLBACK(on_load_changed), self);
@@ -362,6 +360,22 @@ static void method_call_cb(FlMethodChannel* /*channel*/,
   if (strcmp(method, "setVisible") == 0) {
     self->visible = get_bool_arg(args, "visible", true);
     apply_visibility(self);
+    fl_method_call_respond_success(method_call, nullptr, nullptr);
+    return;
+  }
+
+  if (strcmp(method, "setInputPassthrough") == 0) {
+    bool passthrough = get_bool_arg(args, "passthrough", false);
+    if (self->fixed_container != nullptr && self->overlay != nullptr) {
+      gtk_overlay_set_overlay_pass_through(
+          self->overlay, self->fixed_container, passthrough ? TRUE : FALSE);
+    }
+    if (self->webview != nullptr) {
+      gtk_widget_set_sensitive(self->webview, passthrough ? FALSE : TRUE);
+    }
+    if (passthrough && self->fl_view != nullptr) {
+      gtk_widget_grab_focus(GTK_WIDGET(self->fl_view));
+    }
     fl_method_call_respond_success(method_call, nullptr, nullptr);
     return;
   }
