@@ -13,7 +13,7 @@ APP_ID="com.pitufus.anx_remix"
 BINARY_NAME="anx_remix"
 RUNTIME="org.gnome.Platform"
 SDK="org.gnome.Sdk"
-RUNTIME_VERSION="${RUNTIME_VERSION:-48}"
+RUNTIME_VERSION="${RUNTIME_VERSION:-51}"
 
 SKIP_BUILD=false
 DO_INSTALL=false
@@ -92,13 +92,24 @@ fi
 
 echo "=== [3/5] Preparing Flatpak staging files ==="
 rm -rf "$STAGE_DIR" "$FLATPAK_BUILD_DIR"
-mkdir -p "$STAGE_DIR/bundle"
+mkdir -p "$STAGE_DIR/bundle/lib"
 
 cp -a "$RELEASE_BUNDLE/." "$STAGE_DIR/bundle/"
 cp "$REPO_DIR/web/icons/Icon-512.png" "$STAGE_DIR/${APP_ID}.png"
 
-# Bundle WPE WebKit shared libraries (not provided by org.gnome.Platform)
-mkdir -p "$STAGE_DIR/bundle/lib"
+# Bundle WPE WebKit helper processes (WPEWebProcess / WPENetworkProcess)
+if [ -d "/usr/lib/wpe-webkit-2.0" ]; then
+  mkdir -p "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0"
+  cp -a /usr/lib/wpe-webkit-2.0/. "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/"
+fi
+
+# Collect list of libraries already provided by the Flatpak runtime
+RUNTIME_LIBS_FILE="$BUILD_DIR/runtime_libs.txt"
+flatpak run --command=sh "$RUNTIME//$RUNTIME_VERSION" -c \
+  'find /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu -maxdepth 2 \( -type f -o -type l \) -name "*.so*" -printf "%f\n" 2>/dev/null' \
+  | sort -u > "$RUNTIME_LIBS_FILE"
+
+# Seed WPE WebKit shared libraries (not provided by org.gnome.Platform)
 for lib_pattern in \
   /usr/lib/libWPEWebKit-2.0.so* \
   /usr/lib/libwpe-1.0.so* \
@@ -112,10 +123,45 @@ for lib_pattern in \
   fi
 done
 
+# Transitively bundle any remaining host shared libraries missing from the Flatpak runtime
+echo "Resolving transitive shared libraries against $RUNTIME//$RUNTIME_VERSION..."
+for _pass in 1 2 3; do
+  COPIED_ANY=false
+  while IFS= read -r line; do
+    soname="$(echo "$line" | awk '{print $1}')"
+    libpath="$(echo "$line" | awk '{print $3}')"
+    [ -z "$soname" ] || [ -z "$libpath" ] || [ ! -e "$libpath" ] && continue
+    # Skip core libc/GL/display libs that must come from the Flatpak runtime
+    case "$soname" in
+      linux-vdso*|ld-linux*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libstdc++.so*|libgcc_s.so*|libGL*.so*|libEGL*.so*|libGLES*.so*|libvulkan*.so*|libdrm*.so*|libgbm*.so*|libwayland*.so*|libX11*.so*|libxcb*.so*)
+        continue
+        ;;
+    esac
+    if ! grep -Fxq "$soname" "$RUNTIME_LIBS_FILE" && [ ! -e "$STAGE_DIR/bundle/lib/$soname" ]; then
+      cp -L "$libpath" "$STAGE_DIR/bundle/lib/$soname"
+      COPIED_ANY=true
+    fi
+  done < <(
+    LD_LIBRARY_PATH="$STAGE_DIR/bundle/lib" ldd \
+      "$STAGE_DIR/bundle/$BINARY_NAME" \
+      "$STAGE_DIR/bundle/lib/"*.so* \
+      "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/"* 2>/dev/null \
+      | grep "=>" | sort -u
+  )
+  [ "$COPIED_ANY" = false ] && break
+done
+
 # Launcher script inside Flatpak sandbox
 cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
 #!/bin/sh
 export LD_LIBRARY_PATH="/app/anx_remix/lib:${LD_LIBRARY_PATH:-}"
+
+if [ -d "/app/anx_remix/libexec/wpe-webkit-2.0" ]; then
+  export WEBKIT_EXEC_PATH="/app/anx_remix/libexec/wpe-webkit-2.0"
+fi
+
+# Nested bubblewrap sandbox is unavailable inside Flatpak
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 
 if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
   export WEBKIT_DISABLE_DMABUF_RENDERER=1
