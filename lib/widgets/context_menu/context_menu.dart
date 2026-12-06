@@ -11,8 +11,6 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import 'package:anx_reader/dao/book_note.dart';
 import 'package:anx_reader/models/book_note.dart';
-import 'package:anx_reader/utils/platform_utils.dart';
-import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
 
 Future<void> showContextMenu(
     BuildContext context,
@@ -83,21 +81,18 @@ Future<void> showContextMenu(
   const double verticalMargin = 16;
   const double gap = 12;
 
-  final double maxMenuWidth = AnxPlatform.isLinux
-      ? math.min(520, math.max(320, mediaQuery.size.width - horizontalMargin * 2))
-      : math.min(350, math.max(120, screenWidth - horizontalMargin * 2));
+  final double maxMenuWidth =
+      math.min(350, math.max(120, screenWidth - horizontalMargin * 2));
   final double effectiveHeight = math.max(0, screenHeight - keyboardInset);
   final double maxHeightCandidate = effectiveHeight - verticalMargin * 2;
   final double rawMaxHeight = math.min(
     footnote ? 350 : 550,
     math.max(200, maxHeightCandidate),
   );
-  final double maxMenuHeight = AnxPlatform.isLinux
-      ? 360
-      : math.max(
-          0,
-          math.min(rawMaxHeight, maxHeightCandidate),
-        );
+  final double maxMenuHeight = math.max(
+    0,
+    math.min(rawMaxHeight, maxHeightCandidate),
+  );
 
   final menuConstraints = BoxConstraints(
     maxWidth: maxMenuWidth,
@@ -116,18 +111,6 @@ Future<void> showContextMenu(
   );
 
   playerKey.removeOverlay();
-
-  final showTranslationDefault = !isNewNote && Prefs().autoTranslateSelection;
-
-  if (AnxPlatform.isLinux) {
-    // Resizing the pane re-paginates the book and would clear the selection.
-    playerKey.setSelectionClearLocked(true);
-    playerKey.linuxDockHeight = showTranslationDefault ? 420.0 : 170.0;
-    playerKey.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: playerKey.linuxDockHeight,
-    );
-  }
 
   void onClose() {
     playerKey.webViewController.evaluateJavascript(source: 'clearSelection()');
@@ -439,30 +422,10 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
     }
   }
 
-  double _desiredLinuxDockHeight() {
-    if (_showReaderNoteMenu && _showTranslationMenu) return 540.0;
-    if (_showReaderNoteMenu || _showTranslationMenu) return 420.0;
-    return 170.0;
-  }
-
-  void _syncLinuxDockHeight() {
-    if (!AnxPlatform.isLinux) return;
-    final desired = _desiredLinuxDockHeight();
-    final player = epubPlayerKey.currentState;
-    if (player == null) return;
-    if ((player.linuxDockHeight - desired).abs() < 2) return;
-    player.linuxDockHeight = desired;
-    player.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: desired,
-    );
-  }
-
   void _toggleTranslationMenu() {
     setState(() {
       _showTranslationMenu = !_showTranslationMenu;
     });
-    _syncLinuxDockHeight();
     _scheduleRecalculate();
   }
 
@@ -472,7 +435,6 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
     setState(() {
       _showReaderNoteMenu = target;
     });
-    _syncLinuxDockHeight();
     _scheduleRecalculate(
       delay: _showReaderNoteMenu
           ? const Duration(milliseconds: 300)
@@ -506,7 +468,6 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
     setState(() {
       _showReaderNoteMenu = visible;
     });
-    _syncLinuxDockHeight();
     _scheduleRecalculate(
       delay: visible ? const Duration(milliseconds: 300) : Duration.zero,
     );
@@ -516,116 +477,8 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
     _scheduleRecalculate();
   }
 
-  Widget _buildMenuBody() {
-    return AxisFlex(
-      axis: flipAxis(widget.axis),
-      reverse: AnxPlatform.isLinux ? false : _reverse,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AxisFlex(
-          axis: flipAxis(widget.axis),
-          reverse: AnxPlatform.isLinux ? false : _reverse,
-          children: [
-            AxisFlex(
-              axis: widget.axis,
-              children: [
-                ExcerptMenu(
-                  annoCfi: widget.annoCfi,
-                  annoContent: widget.annoContent,
-                  id: widget.annoId,
-                  onClose: widget.onClose,
-                  footnote: widget.footnote,
-                  decoration: widget.decoration,
-                  toggleTranslationMenu: _toggleTranslationMenu,
-                  toggleReaderNoteMenu: _toggleReaderNoteMenu,
-                  openReaderNoteMenu: _openReaderNoteMenu,
-                  onNoteCreated: _handleNoteCreated,
-                  axis: widget.axis,
-                  reverse: AnxPlatform.isLinux ? false : _reverse,
-                ),
-              ],
-            ),
-          ],
-        ),
-        if (_showReaderNoteMenu) ...[
-          const SizedBox.square(dimension: 10),
-          AxisFlex(
-            axis: widget.axis,
-            children: [
-              ReaderNoteMenu(
-                key: _readerNoteMenuKey,
-                noteId: _noteId,
-                decoration: widget.decoration,
-                axis: widget.axis,
-                onVisibilityChange: _handleReaderNoteVisibilityChange,
-                onSizeChanged: _handleReaderNoteSizeChanged,
-              ),
-            ],
-          ),
-        ],
-        if (_showTranslationMenu) ...[
-          const SizedBox.square(dimension: 10),
-          AxisFlex(
-            axis: widget.axis,
-            children: [
-              TranslationMenu(
-                content: widget.annoContent,
-                decoration: widget.decoration,
-                axis: widget.axis,
-                contextText: widget.contextText,
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (AnxPlatform.isLinux) {
-      return Positioned.fill(
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: GestureDetector(
-                  onTap: widget.onClose,
-                  behavior: HitTestBehavior.opaque,
-                ),
-              ),
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: math.min(
-                        640,
-                        math.max(360, MediaQuery.of(context).size.width - 48),
-                      ),
-                    ),
-                    child: _buildMenuBody(),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 4,
-                right: 8,
-                child: IconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: widget.onClose,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
     return Positioned(
       left: _position.dx,
       top: _position.dy,
@@ -642,7 +495,69 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
                     key: _menuKey,
                     color: Colors.transparent,
                     constraints: _menuConstraints,
-                    child: _buildMenuBody(),
+                    child: AxisFlex(
+                      axis: flipAxis(widget.axis),
+                      reverse: _reverse,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AxisFlex(
+                          axis: flipAxis(widget.axis),
+                          reverse: _reverse,
+                          children: [
+                            AxisFlex(
+                              axis: widget.axis,
+                              children: [
+                                ExcerptMenu(
+                                  annoCfi: widget.annoCfi,
+                                  annoContent: widget.annoContent,
+                                  id: widget.annoId,
+                                  onClose: widget.onClose,
+                                  footnote: widget.footnote,
+                                  decoration: widget.decoration,
+                                  toggleTranslationMenu: _toggleTranslationMenu,
+                                  toggleReaderNoteMenu: _toggleReaderNoteMenu,
+                                  openReaderNoteMenu: _openReaderNoteMenu,
+                                  onNoteCreated: _handleNoteCreated,
+                                  axis: widget.axis,
+                                  reverse: _reverse,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        if (_showReaderNoteMenu) ...[
+                          const SizedBox.square(dimension: 10),
+                          AxisFlex(
+                            axis: widget.axis,
+                            children: [
+                              ReaderNoteMenu(
+                                key: _readerNoteMenuKey,
+                                noteId: _noteId,
+                                decoration: widget.decoration,
+                                axis: widget.axis,
+                                onVisibilityChange:
+                                    _handleReaderNoteVisibilityChange,
+                                onSizeChanged: _handleReaderNoteSizeChanged,
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (_showTranslationMenu) ...[
+                          const SizedBox.square(dimension: 10),
+                          AxisFlex(
+                            axis: widget.axis,
+                            children: [
+                              TranslationMenu(
+                                content: widget.annoContent,
+                                decoration: widget.decoration,
+                                axis: widget.axis,
+                                contextText: widget.contextText,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),

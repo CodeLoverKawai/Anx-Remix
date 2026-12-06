@@ -6,12 +6,11 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
-#include "webkit_gtk_view.h"
+#include <webview_cef/webview_cef_plugin.h>
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
-  AnxWebKitGtkManager* webkit_manager;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -43,15 +42,12 @@ static void my_application_activate(GApplication* application) {
   }
 
   FlView* view = fl_view_new(project);
+  g_signal_connect(view, "key_press_event", G_CALLBACK(processKeyEventForCEF), nullptr);
+  g_signal_connect(view, "key_release_event", G_CALLBACK(processKeyEventForCEF), nullptr);
   gtk_widget_show(GTK_WIDGET(view));
-
-  GtkBox* root_box = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
-  gtk_box_pack_end(root_box, GTK_WIDGET(view), TRUE, TRUE, 0);
-  gtk_widget_show(GTK_WIDGET(root_box));
-  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(root_box));
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-  self->webkit_manager = anx_webkit_gtk_manager_new(root_box, view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -96,10 +92,6 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
-  if (self->webkit_manager != nullptr) {
-    anx_webkit_gtk_manager_free(self->webkit_manager);
-    self->webkit_manager = nullptr;
-  }
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }

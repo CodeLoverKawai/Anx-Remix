@@ -7,9 +7,7 @@ import 'package:anx_reader/models/book_note.dart';
 import 'package:anx_reader/page/reading_page.dart';
 import 'package:anx_reader/service/tts/tts_handler.dart';
 import 'package:anx_reader/utils/env_var.dart';
-import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/toast/common.dart';
-import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
 import 'package:anx_reader/widgets/book_share/excerpt_share_service.dart';
 import 'package:anx_reader/widgets/common/axis_flex.dart';
 import 'package:anx_reader/widgets/context_menu/dictionary_lookup.dart';
@@ -297,11 +295,6 @@ class ExcerptMenuState extends State<ExcerptMenu> {
             compact: true,
             onTap: () {
               widget.onClose();
-              if (AnxPlatform.isLinux) {
-                epubPlayerKey.currentState?.setLinuxLayoutMode(
-                  LinuxWebKitLayoutMode.fullscreenFlutter,
-                );
-              }
               showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
@@ -310,9 +303,7 @@ class ExcerptMenuState extends State<ExcerptMenu> {
                   word: widget.annoContent,
                   bookLanguage: null,
                 ),
-              ).whenComplete(() {
-                readingPageKey.currentState?.syncLinuxLayoutMode();
-              });
+              );
             },
             icon: const Icon(Icons.book),
             text: L10n.of(context).settingsDictionary,
@@ -389,20 +380,13 @@ class ExcerptMenuState extends State<ExcerptMenu> {
             compact: true,
             onTap: () {
               widget.onClose();
-              if (AnxPlatform.isLinux) {
-                epubPlayerKey.currentState?.setLinuxLayoutMode(
-                  LinuxWebKitLayoutMode.fullscreenFlutter,
-                );
-              }
               ExcerptShareService.showShareExcerpt(
                 context: context,
                 bookTitle: epubPlayerKey.currentState!.book.title,
                 author: epubPlayerKey.currentState!.book.author,
                 excerpt: widget.annoContent,
                 chapter: epubPlayerKey.currentState!.chapterTitle,
-              ).whenComplete(() {
-                readingPageKey.currentState?.syncLinuxLayoutMode();
-              });
+              );
             },
             icon: const Icon(EvaIcons.share_outline),
             text: L10n.of(context).contextMenuShare,

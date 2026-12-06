@@ -95,6 +95,11 @@ rm -rf "$STAGE_DIR" "$FLATPAK_BUILD_DIR"
 mkdir -p "$STAGE_DIR/bundle/lib"
 
 cp -a "$RELEASE_BUNDLE/." "$STAGE_DIR/bundle/"
+if [ -f "$STAGE_DIR/bundle/lib/libcef.so" ]; then
+  echo "Stripping debug symbols from libcef.so..."
+  strip --strip-unneeded "$STAGE_DIR/bundle/lib/libcef.so" 2>/dev/null || true
+fi
+rm -f "$STAGE_DIR/bundle/lib/chrome-sandbox"
 cp "$REPO_DIR/web/icons/Icon-512.png" "$STAGE_DIR/${APP_ID}.png"
 
 # Collect list of libraries already provided by the Flatpak runtime

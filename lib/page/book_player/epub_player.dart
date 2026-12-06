@@ -40,7 +40,7 @@ import 'package:anx_reader/models/book_note.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/utils/webView/gererate_url.dart';
 import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
-import 'package:anx_reader/utils/webView/linux_webkit_view.dart';
+import 'package:anx_reader/utils/webView/linux_cef_view.dart';
 import 'package:anx_reader/utils/webView/webview_console_message.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
 import 'package:anx_reader/widgets/context_menu/context_menu.dart';
@@ -86,40 +86,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     with TickerProviderStateMixin {
   late AnxWebViewController webViewController;
   bool _isWebViewReady = false;
-  LinuxWebKitLayoutMode _linuxLayoutMode = LinuxWebKitLayoutMode.fullscreenBook;
-  double _linuxFlutterHeight = 360;
-  /// Last measured height of the docked selection menu (Linux only).
-  double linuxDockHeight = 320;
-
-  void setLinuxLayoutMode(
-    LinuxWebKitLayoutMode mode, {
-    double flutterHeight = 360,
-  }) {
-    if (!AnxPlatform.isLinux) return;
-    if (_linuxLayoutMode == mode && _linuxFlutterHeight == flutterHeight) {
-      return;
-    }
-    setState(() {
-      _linuxLayoutMode = mode;
-      _linuxFlutterHeight = flutterHeight;
-    });
-    _restoreLinuxReadingPosition(mode);
-  }
-
-  Timer? _linuxRestoreTimer;
-
-  /// Resizing the WebKit view re-paginates the book; re-anchor to the CFI the
-  /// reader was on so the page does not jump.
-  void _restoreLinuxReadingPosition(LinuxWebKitLayoutMode mode) {
-    if (mode == LinuxWebKitLayoutMode.fullscreenFlutter) return;
-    final anchor = cfi;
-    if (anchor.isEmpty || !_isWebViewReady) return;
-    _linuxRestoreTimer?.cancel();
-    _linuxRestoreTimer = Timer(const Duration(milliseconds: 250), () {
-      if (!mounted || cfi.isEmpty) return;
-      goToCfi(anchor);
-    });
-  }
   late ContextMenu contextMenu;
   String cfi = '';
   double percentage = 0.0;
@@ -562,10 +528,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
       return;
     }
 
-    if (AnxPlatform.isLinux) {
-      setLinuxLayoutMode(LinuxWebKitLayoutMode.fullscreenFlutter);
-    }
-
     final shouldOpen = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -594,10 +556,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
         );
       },
     );
-
-    if (AnxPlatform.isLinux) {
-      readingPageKey.currentState?.syncLinuxLayoutMode();
-    }
 
     if (shouldOpen != true) {
       return;
@@ -971,15 +929,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
   void removeOverlay() {
     _selectionClearLocked = false;
     _selectionClearPending = false;
-    final hadOverlay =
-        contextMenuEntry != null && contextMenuEntry?.mounted != false;
-    if (hadOverlay) {
-      contextMenuEntry?.remove();
-    }
+    if (contextMenuEntry == null || contextMenuEntry?.mounted == false) return;
+    contextMenuEntry?.remove();
     contextMenuEntry = null;
-    if (hadOverlay && AnxPlatform.isLinux) {
-      readingPageKey.currentState?.syncLinuxLayoutMode();
-    }
   }
 
   Future<void> _handlePointerEvents(PointerEvent event) async {
@@ -1057,7 +1009,6 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
 
   @override
   void dispose() {
-    _linuxRestoreTimer?.cancel();
     _scrollDebounceTimer?.cancel();
     _animationController?.dispose();
     saveReadingProgress();
@@ -1305,19 +1256,14 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     );
 
     if (AnxPlatform.isLinux) {
-      final effectiveMode = !_isTopOfNavigationStack
-          ? LinuxWebKitLayoutMode.fullscreenFlutter
-          : _linuxLayoutMode;
       return SizedBox.expand(
-        child: LinuxWebKitView(
-          initialUrl: generatedUrl,
-          layoutMode: effectiveMode,
-          flutterHeight: _linuxFlutterHeight,
-          onLoadStop: (controller) => onWebViewCreated(controller),
-          onEscapeKey: () {
-            widget.showOrHideAppBarAndBottomBar(
-              _linuxLayoutMode == LinuxWebKitLayoutMode.fullscreenBook,
-            );
+        child: LinuxCefView(
+          url: generatedUrl,
+          onWebViewCreated: onWebViewCreated,
+          onConsoleMessage: (level, message) {
+            if (level >= 3) {
+              AnxLog.warning('CEF console($level): $message');
+            }
           },
         ),
       );
@@ -1374,9 +1320,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
         body: Stack(
           children: [
             buildWebviewWithIOSWorkaround(context, url, initialCfi),
-            if (!AnxPlatform.isLinux) readingInfoWidget(),
+            readingInfoWidget(),
             if (showHistory) _buildHistoryCapsule(),
-            if (Prefs().openBookAnimation && !AnxPlatform.isLinux)
+            if (Prefs().openBookAnimation)
               SizedBox.expand(
                   child: IgnorePointer(
                 ignoring: true,
