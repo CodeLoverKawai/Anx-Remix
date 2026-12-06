@@ -88,6 +88,13 @@ set_target_properties(${BINARY_NAME}
 )
 
 
+# Compatibility shim for WPE WebKit >= 2.54 where WPE_SETTING_DISABLE_ANIMATIONS
+# was renamed to WPE_SETTING_REDUCED_MOTION (needed by flutter_inappwebview_linux).
+pkg_check_modules(WPE_WEBKIT_COMPAT QUIET wpe-webkit-2.0>=2.54)
+if(WPE_WEBKIT_COMPAT_FOUND)
+  add_compile_definitions(WPE_SETTING_DISABLE_ANIMATIONS=WPE_SETTING_REDUCED_MOTION)
+endif()
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
