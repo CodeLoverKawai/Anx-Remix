@@ -42,6 +42,9 @@ import 'package:anx_reader/widgets/reading_page/style_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+part 'prefs_backup.dart';
+part 'prefs_tts.dart';
+
 const String prefsBackupVersionKey = '__prefsBackupVersion';
 const int prefsBackupSchemaVersion = 1;
 const String _prefsBackupEntryTypeKey = 'type';
@@ -85,118 +88,6 @@ class Prefs extends ChangeNotifier {
       try {
         prefs.setInt('prefsLastChangedTime', DateTime.now().millisecondsSinceEpoch);
       } catch (_) {}
-    }
-  }
-
-  Future<Map<String, dynamic>> buildPrefsBackupMap() async {
-    Map<String, Object?>? encodePrefsBackupEntry(Object? value) {
-      if (value is bool) {
-        return <String, Object?>{
-          _prefsBackupEntryTypeKey: 'bool',
-          _prefsBackupEntryValueKey: value,
-        };
-      }
-      if (value is int) {
-        return <String, Object?>{
-          _prefsBackupEntryTypeKey: 'int',
-          _prefsBackupEntryValueKey: value,
-        };
-      }
-      if (value is double) {
-        return <String, Object?>{
-          _prefsBackupEntryTypeKey: 'double',
-          _prefsBackupEntryValueKey: value,
-        };
-      }
-      if (value is String) {
-        return <String, Object?>{
-          _prefsBackupEntryTypeKey: 'string',
-          _prefsBackupEntryValueKey: value,
-        };
-      }
-      if (value is List) {
-        final bool allStrings =
-            value.every((dynamic element) => element is String);
-        if (allStrings) {
-          return <String, Object?>{
-            _prefsBackupEntryTypeKey: 'stringList',
-            _prefsBackupEntryValueKey:
-                List<String>.from(value, growable: false),
-          };
-        }
-      }
-      return null;
-    }
-
-    final Map<String, dynamic> backup = <String, dynamic>{
-      prefsBackupVersionKey: prefsBackupSchemaVersion,
-    };
-    for (final String key in prefs.getKeys()) {
-      final Object? value = prefs.get(key);
-      final Map<String, Object?>? encoded = encodePrefsBackupEntry(value);
-      if (encoded != null) {
-        backup[key] = encoded;
-      }
-    }
-    return backup;
-  }
-
-  Future<void> applyPrefsBackupMap(Map<String, dynamic> backup) async {
-    for (final MapEntry<String, dynamic> entry in backup.entries) {
-      final String key = entry.key;
-      if (key == prefsBackupVersionKey || _prefsImportSkipKeys.contains(key)) {
-        continue;
-      }
-      final dynamic entryValue = entry.value;
-      if (entryValue is! Map) continue;
-      final dynamic type = entryValue[_prefsBackupEntryTypeKey];
-      final dynamic value = entryValue[_prefsBackupEntryValueKey];
-      if (type is! String) continue;
-      switch (type) {
-        case 'bool':
-          if (value is bool) await prefs.setBool(key, value);
-          break;
-        case 'int':
-          if (value is int) await prefs.setInt(key, value);
-          break;
-        case 'double':
-          if (value is num) await prefs.setDouble(key, value.toDouble());
-          break;
-        case 'string':
-          if (value is String) await prefs.setString(key, value);
-          break;
-        case 'stringList':
-          if (value is List) {
-            final List<String> list =
-                value.map((dynamic v) => v as String).toList();
-            await prefs.setStringList(key, list);
-          }
-          break;
-        default:
-          continue;
-      }
-    }
-    notifyListeners();
-  }
-
-  Future<Map<String, dynamic>> buildPrefsBackupMapForSync() async {
-    final Map<String, dynamic> backup = await buildPrefsBackupMap();
-    final excludeKeys = {
-      'webdavUrl', 'webdavUsername', 'webdavPassword', 'webdavStatus',
-      'syncProtocol', 'iapPurchaseStatus', 'iapLastCheckTime',
-      'webdavInfo', 'calibreInfo', 'gdriveInfo',
-      'prefsLastChangedTime'
-    };
-    backup.removeWhere((key, value) => excludeKeys.contains(key));
-    return backup;
-  }
-
-  Future<void> applyPrefsBackupMapForSync(Map<String, dynamic> backup) async {
-    _isImporting = true;
-    try {
-      await applyPrefsBackupMap(backup);
-    } finally {
-      _isImporting = false;
     }
   }
 
@@ -473,101 +364,6 @@ class Prefs extends ChangeNotifier {
 
   String get annotationColor {
     return prefs.getString('annotationColor') ?? '66CCFF';
-  }
-
-  set ttsVolume(double volume) {
-    prefs.setDouble('ttsVolume', volume);
-    notifyListeners();
-  }
-
-  double get ttsVolume {
-    return prefs.getDouble('ttsVolume') ?? 1.0;
-  }
-
-  set ttsPitch(double pitch) {
-    prefs.setDouble('ttsPitch', pitch);
-    notifyListeners();
-  }
-
-  double get ttsPitch {
-    return prefs.getDouble('ttsPitch') ?? 1.0;
-  }
-
-  set ttsRate(double rate) {
-    prefs.setDouble('ttsRate', rate);
-    notifyListeners();
-  }
-
-  double get ttsRate {
-    return prefs.getDouble('ttsRate') ?? 0.6;
-  }
-
-  set ttsHighlightColor(String color) {
-    prefs.setString('ttsHighlightColor', color);
-    notifyListeners();
-  }
-
-  String get ttsHighlightColor {
-    return prefs.getString('ttsHighlightColor') ?? '39C5BC';
-  }
-
-  set ttsHighlightOpacity(double opacity) {
-    prefs.setDouble('ttsHighlightOpacity', opacity);
-    notifyListeners();
-  }
-
-  double get ttsHighlightOpacity {
-    return prefs.getDouble('ttsHighlightOpacity') ?? 0.5;
-  }
-
-  void setTtsVoiceModel(String serviceId, String shortName) {
-    prefs.setString('ttsVoiceModel_$serviceId', shortName);
-    notifyListeners();
-  }
-
-  void removeTtsVoiceModel(String serviceId) {
-    prefs.remove('ttsVoiceModel_$serviceId');
-    notifyListeners();
-  }
-
-  String getTtsVoiceModel(String serviceId) {
-    return prefs.getString('ttsVoiceModel_$serviceId') ?? '';
-  }
-
-  set ttsService(String serviceId) {
-    prefs.setString('ttsService', serviceId);
-    notifyListeners();
-  }
-
-  String get ttsService {
-    String? service = prefs.getString('ttsService');
-    if (service != null) return service;
-
-    // Migration/Fallback
-    bool isSystem = prefs.getBool('isSystemTts') ??
-        true; // Default to system if nothing set
-    if (!isSystem) {
-      // Check if there was an online service set
-      String? online = prefs.getString('onlineTtsService');
-      if (online != null) return online;
-    }
-    return 'system';
-  }
-
-  Map<String, dynamic> getOnlineTtsConfig(String serviceId) {
-    String? json = prefs.getString('onlineTtsConfig_$serviceId');
-    if (json == null) return {};
-    try {
-      return jsonDecode(json) as Map<String, dynamic>;
-    } catch (e) {
-      return {};
-    }
-  }
-
-  Future<void> saveOnlineTtsConfig(
-      String serviceId, Map<String, dynamic> config) async {
-    await prefs.setString('onlineTtsConfig_$serviceId', jsonEncode(config));
-    notifyListeners();
   }
 
   set pageTurnStyle(PageTurn style) {
