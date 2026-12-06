@@ -81,3 +81,8 @@ Anx_Remix_Test-*.AppImage
 
 # Foliate-js build dependencies
 assets/foliate-js/node_modules/
+
+# Compiled embedded VPN shared libraries (rebuilt via scripts/build_vpn_lib.sh)
+linux/libs/**/*.so
+android/app/src/main/jniLibs/**/libanx_vpn.so
+android/build/

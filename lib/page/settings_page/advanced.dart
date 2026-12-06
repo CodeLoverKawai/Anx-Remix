@@ -8,6 +8,8 @@ import 'package:anx_reader/page/changelog_screen.dart';
 import 'package:anx_reader/page/onboarding_screen.dart';
 import 'package:anx_reader/service/md5_service.dart';
 import 'package:anx_reader/service/network/http_proxy_overrides.dart';
+import 'package:anx_reader/service/network/vpn/anx_vpn_service.dart';
+import 'package:anx_reader/service/network/vpn/vpn_status.dart';
 import 'package:anx_reader/utils/app_version.dart';
 import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/widgets/settings/settings_section.dart';
@@ -31,14 +33,52 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
   double _progress = 0.0;
   String _currentFile = '';
 
+  void _onVpnStatusChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _loadMd5Statistics();
+    AnxVpnService.instance.statusNotifier.addListener(_onVpnStatusChanged);
+  }
+
+  @override
+  void dispose() {
+    AnxVpnService.instance.statusNotifier.removeListener(_onVpnStatusChanged);
+    super.dispose();
+  }
+
+  String _formatVpnStatus(VpnStatus status) {
+    if (!AnxVpnService.instance.isSupported) {
+      return 'No disponible en esta plataforma';
+    }
+    switch (status.state) {
+      case VpnConnectionState.connected:
+        final ip = status.tailscaleIp.isNotEmpty
+            ? status.tailscaleIp
+            : '127.0.0.1:${status.proxyPort}';
+        return 'Conectado • $ip';
+      case VpnConnectionState.connecting:
+        return 'Conectando a Tailscale...';
+      case VpnConnectionState.error:
+        return 'Error: ${status.error}';
+      case VpnConnectionState.unsupported:
+        return 'No disponible';
+      case VpnConnectionState.disconnected:
+        if (Prefs().vpnAuthKey.isEmpty) {
+          return 'Sin configurar (pega tu Auth Key)';
+        }
+        return 'Desconectado (${Prefs().vpnHostname})';
+    }
   }
 
   Future<void> _loadMd5Statistics() async {
     final stats = await MD5Service.getMd5Statistics();
+    if (!mounted) return;
     setState(() {
       _md5Stats = stats;
     });
@@ -170,6 +210,45 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
         SettingsSection(
           title: Text(L10n.of(context).settingsAdvancedNetwork),
           tiles: [
+            SettingsTile.switchTile(
+              title: const Text('VPN Integrada (Tailscale)'),
+              description: Text(_formatVpnStatus(AnxVpnService.instance.status)),
+              leading: Icon(
+                Icons.vpn_lock,
+                color: AnxVpnService.instance.status.isConnected
+                    ? Colors.green
+                    : null,
+              ),
+              initialValue: Prefs().vpnEnabled,
+              onToggle: (value) async {
+                Prefs().vpnEnabled = value;
+                if (value) {
+                  if (Prefs().vpnAuthKey.trim().isEmpty) {
+                    if (mounted) {
+                      await _showEmbeddedVpnDialog(context);
+                    }
+                  } else {
+                    final ok = await AnxVpnService.instance.connect();
+                    if (!ok && mounted) {
+                      AnxToast.show(
+                        AnxVpnService.instance.status.error.isNotEmpty
+                            ? AnxVpnService.instance.status.error
+                            : 'No se pudo iniciar la VPN integrada',
+                      );
+                    }
+                  }
+                } else {
+                  AnxVpnService.instance.disconnect();
+                }
+                if (mounted) setState(() {});
+              },
+            ),
+            SettingsTile.navigation(
+              title: const Text('Configurar VPN (Auth Key)'),
+              leading: const Icon(Icons.key),
+              value: Text(_formatVpnStatus(AnxVpnService.instance.status)),
+              onPressed: _showEmbeddedVpnDialog,
+            ),
             SettingsTile.switchTile(
               title: Text(L10n.of(context).settingsAdvancedHttpProxyEnabled),
               leading: const Icon(Icons.wifi_tethering),
@@ -351,6 +430,19 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
     }
   }
 
+  Future<void> _showEmbeddedVpnDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return _EmbeddedVpnDialog(
+          onChanged: () {
+            if (mounted) setState(() {});
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _showHttpProxyDialog(BuildContext context) async {
     await showDialog<void>(
       context: context,
@@ -361,6 +453,169 @@ class _AdvancedSettingState extends State<AdvancedSetting> {
           },
         );
       },
+    );
+  }
+}
+
+class _EmbeddedVpnDialog extends StatefulWidget {
+  final VoidCallback onChanged;
+
+  const _EmbeddedVpnDialog({required this.onChanged});
+
+  @override
+  State<_EmbeddedVpnDialog> createState() => _EmbeddedVpnDialogState();
+}
+
+class _EmbeddedVpnDialogState extends State<_EmbeddedVpnDialog> {
+  late final TextEditingController _authKeyController;
+  late final TextEditingController _hostnameController;
+  late final TextEditingController _controlUrlController;
+  late bool _autoConnect;
+  bool _obscureKey = true;
+  bool _connecting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _authKeyController = TextEditingController(text: Prefs().vpnAuthKey);
+    _hostnameController = TextEditingController(text: Prefs().vpnHostname);
+    _controlUrlController = TextEditingController(text: Prefs().vpnControlUrl);
+    _autoConnect = Prefs().vpnAutoConnect;
+  }
+
+  @override
+  void dispose() {
+    _authKeyController.dispose();
+    _hostnameController.dispose();
+    _controlUrlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveAndConnect() async {
+    final key = _authKeyController.text.trim();
+    if (key.isEmpty) {
+      AnxToast.show('Ingresa tu Tailscale Auth Key (tskey-auth-...)');
+      return;
+    }
+
+    setState(() => _connecting = true);
+
+    Prefs().vpnAuthKey = key;
+    Prefs().vpnHostname = _hostnameController.text.trim();
+    Prefs().vpnControlUrl = _controlUrlController.text.trim();
+    Prefs().vpnAutoConnect = _autoConnect;
+    Prefs().vpnEnabled = true;
+
+    final ok = await AnxVpnService.instance.connect();
+    widget.onChanged();
+
+    if (!mounted) return;
+    setState(() => _connecting = false);
+
+    if (ok) {
+      AnxToast.show('Conectando a Tailscale en segundo plano...');
+      Navigator.of(context).pop();
+    } else {
+      final err = AnxVpnService.instance.status.error;
+      AnxToast.show(err.isNotEmpty ? 'Error VPN: $err' : 'Error al iniciar VPN');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = AnxVpnService.instance.isActive;
+    return AlertDialog(
+      title: const Text('VPN Integrada (Tailscale)'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Conecta Anx-Remix directo a tu tailnet sin activar la VPN del dispositivo.',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _authKeyController,
+              obscureText: _obscureKey,
+              decoration: InputDecoration(
+                labelText: 'Tailscale Auth Key',
+                hintText: 'tskey-auth-...',
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: Icon(
+                        _obscureKey ? Icons.visibility : Icons.visibility_off,
+                      ),
+                      onPressed: () => setState(() => _obscureKey = !_obscureKey),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.paste),
+                      onPressed: () async {
+                        final data = await Clipboard.getData('text/plain');
+                        if (data?.text != null) {
+                          _authKeyController.text = data!.text!.trim();
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _hostnameController,
+              decoration: const InputDecoration(
+                labelText: 'Nombre del dispositivo (Hostname)',
+                hintText: 'anx-remix',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _controlUrlController,
+              decoration: const InputDecoration(
+                labelText: 'Control URL (opcional, para Headscale)',
+                hintText: 'Dejar vacío para Tailscale oficial',
+              ),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Conectar al abrir la app'),
+              value: _autoConnect,
+              onChanged: (v) => setState(() => _autoConnect = v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (isActive)
+          TextButton(
+            onPressed: () {
+              AnxVpnService.instance.disconnect();
+              Prefs().vpnEnabled = false;
+              widget.onChanged();
+              Navigator.of(context).pop();
+            },
+            child: const Text('Desconectar'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(L10n.of(context).commonCancel),
+        ),
+        FilledButton(
+          onPressed: _connecting ? null : _saveAndConnect,
+          child: _connecting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Guardar y conectar'),
+        ),
+      ],
     );
   }
 }

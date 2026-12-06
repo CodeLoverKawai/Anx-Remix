@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:anx_reader/config/shared_preference_provider.dart';
+import 'package:anx_reader/service/network/vpn/anx_vpn_service.dart';
 
 class AnxHttpProxyOverrides extends HttpOverrides {
   @override
@@ -10,6 +11,10 @@ class AnxHttpProxyOverrides extends HttpOverrides {
       final host = uri.host.toLowerCase();
       if (host == 'localhost' || host == '127.0.0.1' || host == '::1') {
         return 'DIRECT';
+      }
+
+      if (AnxVpnService.instance.isActive) {
+        return 'PROXY 127.0.0.1:${AnxVpnService.instance.proxyPort}; DIRECT';
       }
 
       if (!Prefs().httpProxyEnabled) {

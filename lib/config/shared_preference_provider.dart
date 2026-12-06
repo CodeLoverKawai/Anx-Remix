@@ -45,6 +45,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 part 'prefs_backup.dart';
 part 'prefs_tts.dart';
 part 'prefs_ai.dart';
+part 'prefs_vpn.dart';
 
 const String prefsBackupVersionKey = '__prefsBackupVersion';
 const int prefsBackupSchemaVersion = 1;
