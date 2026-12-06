@@ -575,10 +575,12 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
         const SyncButton(),
         IconButton(
           icon: const Icon(Icons.add),
+          tooltip: L10n.of(context).importImportNBooks(1),
           onPressed: _importBook,
         ),
         IconButton(
             icon: const Icon(Icons.sort),
+            tooltip: L10n.of(context).bookshelfSort,
             onPressed: () {
               showMenu(
                 context: context,
