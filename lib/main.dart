@@ -28,7 +28,6 @@ import 'package:heroine/heroine.dart';
 import 'package:provider/provider.dart' as provider;
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart';
-import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 

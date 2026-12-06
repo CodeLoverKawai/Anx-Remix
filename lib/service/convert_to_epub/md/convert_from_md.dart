@@ -5,7 +5,6 @@ import 'package:anx_reader/service/convert_to_epub/create_epub.dart';
 import 'package:anx_reader/service/convert_to_epub/section.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/utils/log/common.dart';
-import 'package:characters/characters.dart';
 import 'package:path/path.dart' as path;
 
 /// Container for extracted frontmatter and stripped body.

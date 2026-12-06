@@ -76,3 +76,6 @@ google_service_account.json
 Anx_Remix-*.AppImage
 Anx_Remix-*.apk
 Anx_Remix_Test-*.AppImage
+
+# Foliate-js build dependencies
+assets/foliate-js/node_modules/
