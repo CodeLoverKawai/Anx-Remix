@@ -325,17 +325,47 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     setAwakeTimer(Prefs().awakeTime);
   }
 
+  void syncLinuxLayoutMode() {
+    if (!AnxPlatform.isLinux || !mounted) return;
+    final player = epubPlayerKey.currentState;
+    if (player == null) return;
+
+    if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+      player.setLinuxLayoutMode(LinuxWebKitLayoutMode.fullscreenFlutter);
+      return;
+    }
+    if (player.contextMenuEntry != null) {
+      player.setLinuxLayoutMode(
+        LinuxWebKitLayoutMode.splitMenu,
+        flutterHeight: 320,
+      );
+      return;
+    }
+    if (_aiChat != null) {
+      player.setLinuxLayoutMode(
+        LinuxWebKitLayoutMode.splitMenu,
+        flutterHeight: 420,
+      );
+      return;
+    }
+    if (!bottomBarOffstage) {
+      final hasPanel = !identical(_currentPage, empty);
+      player.setLinuxLayoutMode(
+        LinuxWebKitLayoutMode.splitMenu,
+        flutterHeight: hasPanel ? 420 : 120,
+      );
+      return;
+    }
+    player.setLinuxLayoutMode(LinuxWebKitLayoutMode.fullscreenBook);
+  }
+
   void showBottomBar() {
     setState(() {
       showStatusBarWithoutResize();
       bottomBarOffstage = false;
       _releaseReaderFocus();
     });
-    final hasPanel = !identical(_currentPage, empty);
-    epubPlayerKey.currentState?.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: hasPanel ? 380 : 136,
-    );
+    syncLinuxLayoutMode();
   }
 
   void hideBottomBar() {
@@ -347,9 +377,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       }
       _requestReaderFocus();
     });
-    epubPlayerKey.currentState?.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.fullscreenBook,
-    );
+    syncLinuxLayoutMode();
   }
 
   void showOrHideAppBarAndBottomBar(bool show) {
@@ -369,10 +397,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     setState(() {
       _currentPage = ReadingNotes(book: _book);
     });
-    epubPlayerKey.currentState?.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: 380,
-    );
+    syncLinuxLayoutMode();
   }
 
   void progressHandler() {
@@ -382,10 +407,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         showOrHideAppBarAndBottomBar: showOrHideAppBarAndBottomBar,
       );
     });
-    epubPlayerKey.currentState?.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: 380,
-    );
+    syncLinuxLayoutMode();
   }
 
   Future<void> styleHandler(StateSetter modalSetState) async {
@@ -402,10 +424,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         hideAppBarAndBottomBar: showOrHideAppBarAndBottomBar,
       );
     });
-    epubPlayerKey.currentState?.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: 380,
-    );
+    syncLinuxLayoutMode();
   }
 
   Future<void> ttsHandler() async {
@@ -414,10 +433,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         epubPlayerKey: epubPlayerKey,
       );
     });
-    epubPlayerKey.currentState?.setLinuxLayoutMode(
-      LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: 380,
-    );
+    syncLinuxLayoutMode();
   }
 
   double _aiChatMaxWidth(BuildContext context) {
@@ -527,6 +543,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
           setState(() {
             _aiChat = null;
           });
+          syncLinuxLayoutMode();
         },
         icon: const Icon(Icons.close),
       ),
@@ -612,6 +629,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     }
 
     if (shouldShowAsPopup) {
+      if (AnxPlatform.isLinux) {
+        epubPlayerKey.currentState
+            ?.setLinuxLayoutMode(LinuxWebKitLayoutMode.fullscreenFlutter);
+      }
       showModalBottomSheet(
           context: navigatorKey.currentContext!,
           isScrollControlled: true,
@@ -632,7 +653,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                     ),
                   ),
                 ),
-              ));
+              )).whenComplete(syncLinuxLayoutMode);
     } else {
       setState(() {
         final maxWidth = _aiChatMaxWidth(navigatorKey.currentContext!);
@@ -654,6 +675,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
           ],
         );
       });
+      syncLinuxLayoutMode();
     }
   }
 
@@ -692,6 +714,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
           setState(() {
             _aiChat = null;
           });
+          syncLinuxLayoutMode();
           return;
         }
 
@@ -767,29 +790,34 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                       tooltip: L10n.of(context).readingPageBookDetails,
                       icon: const Icon(EvaIcons.more_vertical),
                       onPressed: () {
+                        if (AnxPlatform.isLinux) {
+                          epubPlayerKey.currentState?.setLinuxLayoutMode(
+                            LinuxWebKitLayoutMode.fullscreenFlutter,
+                          );
+                        }
                         Navigator.push(
                           context,
                           CupertinoPageRoute(
                             builder: (context) => BookDetail(book: widget.book),
                           ),
-                        );
+                        ).then((_) => syncLinuxLayoutMode());
                       },
                     ),
                   ],
                 ),
-                const Spacer(),
-                BottomSheet(
-                  onClosing: () {},
-                  enableDrag: false,
-                  builder: (context) => SafeArea(
-                    top: false,
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 600),
-                      child: StatefulBuilder(
-                        builder: (BuildContext context, StateSetter setState) {
-                          final hasContent = !identical(_currentPage, empty);
-                          return IntrinsicHeight(
-                            child: Column(
+                if (!AnxPlatform.isLinux) const Spacer(),
+                Flexible(
+                  child: BottomSheet(
+                    onClosing: () {},
+                    enableDrag: false,
+                    builder: (context) => SafeArea(
+                      top: false,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: StatefulBuilder(
+                          builder: (BuildContext context, StateSetter setState) {
+                            final hasContent = !identical(_currentPage, empty);
+                            final column = Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (hasContent)
@@ -825,9 +853,12 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                                   ],
                                 ),
                               ],
-                            ),
-                          );
-                        },
+                            );
+                            return AnxPlatform.isLinux
+                                ? column
+                                : IntrinsicHeight(child: column);
+                          },
+                        ),
                       ),
                     ),
                   ),
@@ -858,12 +889,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                     LinuxWebKitLayoutMode.fullscreenFlutter,
                   );
                 } else {
-                  epubPlayerKey.currentState?.setLinuxLayoutMode(
-                    bottomBarOffstage
-                        ? LinuxWebKitLayoutMode.fullscreenBook
-                        : LinuxWebKitLayoutMode.splitMenu,
-                    flutterHeight: 380,
-                  );
+                  syncLinuxLayoutMode();
                 }
               },
               drawer: PointerInterceptor(

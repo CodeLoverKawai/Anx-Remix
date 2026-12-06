@@ -544,6 +544,10 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
       return;
     }
 
+    if (AnxPlatform.isLinux) {
+      setLinuxLayoutMode(LinuxWebKitLayoutMode.fullscreenFlutter);
+    }
+
     final shouldOpen = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -572,6 +576,10 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
         );
       },
     );
+
+    if (AnxPlatform.isLinux) {
+      readingPageKey.currentState?.syncLinuxLayoutMode();
+    }
 
     if (shouldOpen != true) {
       return;
@@ -635,7 +643,8 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
         nextPage();
         break;
       case PageTurningType.menu:
-        widget.showOrHideAppBarAndBottomBar(true);
+        final isHidden = readingPageKey.currentState?.bottomBarOffstage ?? true;
+        widget.showOrHideAppBarAndBottomBar(isHidden);
         break;
       case PageTurningType.none:
         break;
@@ -944,9 +953,15 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
   void removeOverlay() {
     _selectionClearLocked = false;
     _selectionClearPending = false;
-    if (contextMenuEntry == null || contextMenuEntry?.mounted == false) return;
-    contextMenuEntry?.remove();
+    final hadOverlay =
+        contextMenuEntry != null && contextMenuEntry?.mounted != false;
+    if (hadOverlay) {
+      contextMenuEntry?.remove();
+    }
     contextMenuEntry = null;
+    if (hadOverlay && AnxPlatform.isLinux) {
+      readingPageKey.currentState?.syncLinuxLayoutMode();
+    }
   }
 
   Future<void> _handlePointerEvents(PointerEvent event) async {
@@ -1340,9 +1355,9 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
         body: Stack(
           children: [
             buildWebviewWithIOSWorkaround(context, url, initialCfi),
-            readingInfoWidget(),
+            if (!AnxPlatform.isLinux) readingInfoWidget(),
             if (showHistory) _buildHistoryCapsule(),
-            if (Prefs().openBookAnimation)
+            if (Prefs().openBookAnimation && !AnxPlatform.isLinux)
               SizedBox.expand(
                   child: IgnorePointer(
                 ignoring: true,
