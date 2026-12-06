@@ -7,6 +7,23 @@ import 'package:anx_reader/service/book_player/book_player_server.dart';
 import 'package:anx_reader/utils/js/convert_dart_color_to_js.dart';
 import 'package:anx_reader/utils/platform_utils.dart';
 
+const String _envFoliateUrl = String.fromEnvironment('ANX_FOLIATE_URL');
+
+/// Resolves the `foliate-js` entry HTML URL for Web or native local server.
+/// On Web, `--dart-define=ANX_FOLIATE_URL=...` overrides the default
+/// `assets://./foliate/index.html` scheme used by embedded hosts.
+String resolveFoliateIndexUrl({
+  required bool isWeb,
+  required int serverPort,
+  String envFoliateUrl = _envFoliateUrl,
+}) {
+  if (isWeb) {
+    final trimmed = envFoliateUrl.trim();
+    return trimmed.isNotEmpty ? trimmed : 'assets://./foliate/index.html';
+  }
+  return 'http://127.0.0.1:$serverPort/foliate-js/index.html';
+}
+
 String generateUrl(
   String url,
   String cfi, {
@@ -19,9 +36,10 @@ String generateUrl(
   bool? importing,
   bool isDarkMode = false,
 }) {
-  String indexHtmlPath = AnxPlatform.isWeb
-      ? "assets://./foliate/index.html"
-      : "http://127.0.0.1:${Server().port}/foliate-js/index.html";
+  String indexHtmlPath = resolveFoliateIndexUrl(
+    isWeb: AnxPlatform.isWeb,
+    serverPort: Server().port,
+  );
 
   ReadTheme readTheme = Prefs().readTheme;
   bookStyle ??= Prefs().bookStyle;
