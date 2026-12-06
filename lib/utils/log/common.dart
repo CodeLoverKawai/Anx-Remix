@@ -35,8 +35,21 @@ class AnxLog {
     }
   }
 
+  static const int _maxLogBytes = 2 * 1024 * 1024; // 2 MB
+
   static init() async {
     logFile = await getLogFile();
+
+    try {
+      if (logFile!.existsSync() && logFile!.lengthSync() > _maxLogBytes) {
+        final backup = File('${logFile!.path}.1');
+        if (backup.existsSync()) {
+          backup.deleteSync();
+        }
+        logFile!.renameSync(backup.path);
+        logFile!.createSync(recursive: true);
+      }
+    } catch (_) {}
 
     Logger.root.level = Level.ALL;
     Logger.root.onRecord.listen((record) {

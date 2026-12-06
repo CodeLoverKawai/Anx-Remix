@@ -177,7 +177,7 @@ done
 
 # Launcher script inside Flatpak sandbox
 cat << 'EOF' > "$STAGE_DIR/anx-remix-launcher.sh"
-#!/bin/sh
+#!/bin/bash
 export LD_LIBRARY_PATH="/app/anx_remix/lib:${LD_LIBRARY_PATH:-}"
 
 if [ -d "/app/lib/wpe-webkit-2.0" ]; then
@@ -207,6 +207,20 @@ if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
   export WEBKIT_DISABLE_DMABUF_RENDERER=1
 fi
 
+# Persist native stdout/stderr (WPE WebKit, GTK, Impeller/GL, GStreamer, TTS)
+# to runtime.log (with 1-session rotation) while still printing to terminal.
+LOG_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/anx_remix"
+mkdir -p "$LOG_DIR" 2>/dev/null || true
+RUNTIME_LOG="$LOG_DIR/runtime.log"
+if [ -f "$RUNTIME_LOG" ]; then
+  mv -f "$RUNTIME_LOG" "${RUNTIME_LOG}.1" 2>/dev/null || true
+fi
+{
+  echo "=== Anx Remix launch: $(date -Iseconds) ==="
+  echo "GDK_BACKEND=${GDK_BACKEND:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} WPE_DRM_DEVICE=${WPE_DRM_DEVICE:-} LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-} WEBKIT_DISABLE_DMABUF_RENDERER=${WEBKIT_DISABLE_DMABUF_RENDERER:-} ESPEAK_DATA_PATH=${ESPEAK_DATA_PATH:-}"
+} > "$RUNTIME_LOG" 2>/dev/null || true
+
+exec > >(tee -a "$RUNTIME_LOG") 2>&1
 exec /app/anx_remix/anx_remix "$@"
 EOF
 chmod +x "$STAGE_DIR/anx-remix-launcher.sh"
