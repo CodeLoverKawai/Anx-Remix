@@ -56,4 +56,39 @@ void main() {
     expect(backup.containsKey('prefsLastChangedTime'), isFalse);
     expect(backup['themeMode'], {'type': 'string', 'value': 'light'});
   });
+
+  test('PrefsTts persists volume, rate, service, and online config', () async {
+    expect(Prefs().ttsVolume, 1.0);
+    expect(Prefs().ttsService, 'system');
+
+    Prefs().ttsVolume = 0.8;
+    Prefs().ttsRate = 1.2;
+    Prefs().ttsService = 'openai';
+    await Prefs().saveOnlineTtsConfig('openai', {'voice': 'alloy'});
+
+    expect(Prefs().ttsVolume, 0.8);
+    expect(Prefs().ttsRate, 1.2);
+    expect(Prefs().ttsService, 'openai');
+    expect(Prefs().getOnlineTtsConfig('openai'), {'voice': 'alloy'});
+  });
+
+  test('PrefsAi persists selected service, config, cache limit, and font size',
+      () {
+    expect(Prefs().selectedAiService, 'openai');
+    expect(Prefs().maxAiCacheCount, 300);
+    expect(Prefs().aiChatFontSize, 14.0);
+
+    Prefs().selectedAiService = 'claude';
+    Prefs().saveAiConfig('claude', {'model': 'sonnet'});
+    Prefs().maxAiCacheCount = 500;
+    Prefs().aiChatFontSize = 16.0;
+
+    expect(Prefs().selectedAiService, 'claude');
+    expect(Prefs().getAiConfig('claude'), {'model': 'sonnet'});
+    expect(Prefs().maxAiCacheCount, 500);
+    expect(Prefs().aiChatFontSize, 16.0);
+
+    Prefs().deleteAiConfig('claude');
+    expect(Prefs().getAiConfig('claude'), isEmpty);
+  });
 }
