@@ -11,6 +11,7 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import 'package:anx_reader/dao/book_note.dart';
 import 'package:anx_reader/models/book_note.dart';
+import 'package:anx_reader/page/book_player/linux_selection_toolbar.dart';
 import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
 
@@ -25,7 +26,10 @@ Future<void> showContextMenu(
     int? annoId,
     bool footnote,
     Axis axis,
-    {String? contextText}) async {
+    {String? contextText,
+    bool forceDock = false,
+    bool openTranslation = false,
+    bool openNote = false}) async {
   final playerKey = epubPlayerKey.currentState;
   if (playerKey == null) return;
   bool isNewNote = false;
@@ -51,6 +55,24 @@ Future<void> showContextMenu(
     playerKey.addAnnotation(bookNote);
     annoId = id;
     isNewNote = true;
+  }
+
+  if (AnxPlatform.isLinux && !forceDock) {
+    // Quick actions live in an HTML toolbar inside the WebKitGTK view.
+    LinuxSelectionToolbar.show(
+      context: context,
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+      content: annoContent,
+      cfi: annoCfi,
+      id: annoId,
+      footnote: footnote,
+      axis: axis,
+      contextText: contextText,
+    );
+    return;
   }
 
   final renderBox =
@@ -167,7 +189,9 @@ Future<void> showContextMenu(
       onClose: onClose,
       menuConstraints: menuConstraints,
       initialPlacement: initialPlacement,
-      showTranslationDefault: !isNewNote && Prefs().autoTranslateSelection,
+      showTranslationDefault: openTranslation ||
+          (!AnxPlatform.isLinux && !isNewNote && Prefs().autoTranslateSelection),
+      showReaderNoteDefault: openNote,
       horizontalMargin: horizontalMargin,
       verticalMargin: verticalMargin,
       gap: gap,
@@ -270,6 +294,7 @@ class _ContextMenuOverlay extends StatefulWidget {
     required this.menuConstraints,
     required this.initialPlacement,
     required this.showTranslationDefault,
+    this.showReaderNoteDefault = false,
     required this.horizontalMargin,
     required this.verticalMargin,
     required this.gap,
@@ -289,6 +314,7 @@ class _ContextMenuOverlay extends StatefulWidget {
   final BoxConstraints menuConstraints;
   final _MenuPlacement initialPlacement;
   final bool showTranslationDefault;
+  final bool showReaderNoteDefault;
   final double horizontalMargin;
   final double verticalMargin;
   final double gap;
@@ -320,6 +346,7 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
     _position = widget.initialPlacement.offset;
     _reverse = widget.initialPlacement.shouldReverse;
     _showTranslationMenu = widget.showTranslationDefault;
+    _showReaderNoteMenu = widget.showReaderNoteDefault;
     _noteId = widget.annoId;
     _bottomInset = widget.initialBottomInset;
     _menuConstraints = _buildConstraints(widget.initialBottomInset);
@@ -442,11 +469,9 @@ class _ContextMenuOverlayState extends State<_ContextMenuOverlay>
     if (!AnxPlatform.isLinux) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final box = _dockContentKey.currentContext?.findRenderObject();
-      if (box is! RenderBox || !box.hasSize) return;
       final windowHeight = MediaQuery.of(context).size.height;
-      // content + vertical padding (24) + close-button breathing room.
-      final desired = (box.size.height + 40).clamp(120.0, windowHeight * 0.6);
+      final expanded = _showReaderNoteMenu || _showTranslationMenu;
+      final desired = windowHeight * (expanded ? 0.55 : 0.30);
       final player = epubPlayerKey.currentState;
       if (player == null) return;
       if ((player.linuxDockHeight - desired).abs() < 2) return;
