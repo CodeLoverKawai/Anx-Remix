@@ -331,9 +331,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
       bottomBarOffstage = false;
       _releaseReaderFocus();
     });
+    final hasPanel = !identical(_currentPage, empty);
     epubPlayerKey.currentState?.setLinuxLayoutMode(
       LinuxWebKitLayoutMode.splitMenu,
-      flutterHeight: 380,
+      flutterHeight: hasPanel ? 380 : 136,
     );
   }
 
@@ -368,6 +369,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
     setState(() {
       _currentPage = ReadingNotes(book: _book);
     });
+    epubPlayerKey.currentState?.setLinuxLayoutMode(
+      LinuxWebKitLayoutMode.splitMenu,
+      flutterHeight: 380,
+    );
   }
 
   void progressHandler() {
@@ -377,6 +382,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         showOrHideAppBarAndBottomBar: showOrHideAppBarAndBottomBar,
       );
     });
+    epubPlayerKey.currentState?.setLinuxLayoutMode(
+      LinuxWebKitLayoutMode.splitMenu,
+      flutterHeight: 380,
+    );
   }
 
   Future<void> styleHandler(StateSetter modalSetState) async {
@@ -393,6 +402,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         hideAppBarAndBottomBar: showOrHideAppBarAndBottomBar,
       );
     });
+    epubPlayerKey.currentState?.setLinuxLayoutMode(
+      LinuxWebKitLayoutMode.splitMenu,
+      flutterHeight: 380,
+    );
   }
 
   Future<void> ttsHandler() async {
@@ -401,6 +414,10 @@ class ReadingPageState extends ConsumerState<ReadingPage>
         epubPlayerKey: epubPlayerKey,
       );
     });
+    epubPlayerKey.currentState?.setLinuxLayoutMode(
+      LinuxWebKitLayoutMode.splitMenu,
+      flutterHeight: 380,
+    );
   }
 
   double _aiChatMaxWidth(BuildContext context) {

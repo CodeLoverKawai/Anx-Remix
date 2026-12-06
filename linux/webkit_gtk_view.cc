@@ -179,10 +179,17 @@ static void apply_layout_mode(AnxWebKitGtkManager* self,
 
   if (mode != nullptr && strcmp(mode, "fullscreen_book") == 0 &&
       self->webview != nullptr && GTK_IS_WIDGET(self->webview)) {
-    gtk_widget_hide(fl_widget);
+    // On Wayland, gtk_widget_hide(FlView) leaves FlView's wl_subsurface mapped
+    // at its previous size. Shrinking FlView to 1px forces FlView to resize its
+    // subsurface cleanly out of the way so WebKitGTK is 100% unobstructed.
     gtk_box_set_child_packing(self->root_box, self->webview, TRUE, TRUE, 0,
                               GTK_PACK_START);
     gtk_widget_show(self->webview);
+
+    gtk_widget_set_size_request(fl_widget, -1, 1);
+    gtk_box_set_child_packing(self->root_box, fl_widget, FALSE, TRUE, 0,
+                              GTK_PACK_END);
+    gtk_widget_show(fl_widget);
     gtk_widget_grab_focus(self->webview);
     return;
   }
