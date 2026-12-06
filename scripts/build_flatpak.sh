@@ -196,15 +196,22 @@ if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; the
   export GDK_BACKEND=wayland
 fi
 
-# Hybrid GPU workaround: point WPE WebKit at the AMD iGPU (/dev/dri/card1) with
-# DMABUF disabled so the reader renders cleanly while Flutter Impeller keeps full
-# hardware GPU acceleration (forcing LIBGL_ALWAYS_SOFTWARE=1 drops Flutter to CPU llvmpipe).
+# Hybrid GPU / Impeller workaround:
+# flutter_inappwebview_linux's zero-copy EGLImage texture fails with a black canvas
+# when WPE WebKit and Flutter Impeller use separate EGLDisplays (hybrid AMD/NVIDIA).
+# FLUTTER_INAPPWEBVIEW_LINUX_DISABLE_GL=1 switches ONLY the WebView texture to
+# FlPixelBufferTexture (SHM/SIMD upload) while keeping Flutter Impeller 100%
+# hardware-accelerated on the GPU (no slow CPU llvmpipe).
 if [ -e "/dev/dri/card1" ]; then
   export WPE_DRM_DEVICE=/dev/dri/card1
 fi
 
 if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
   export WEBKIT_DISABLE_DMABUF_RENDERER=1
+fi
+
+if [ -z "${FLUTTER_INAPPWEBVIEW_LINUX_DISABLE_GL:-}" ]; then
+  export FLUTTER_INAPPWEBVIEW_LINUX_DISABLE_GL=1
 fi
 
 # Persist native stdout/stderr (WPE WebKit, GTK, Impeller/GL, GStreamer, TTS)
@@ -217,7 +224,7 @@ if [ -f "$RUNTIME_LOG" ]; then
 fi
 {
   echo "=== Anx Remix launch: $(date -Iseconds) ==="
-  echo "GDK_BACKEND=${GDK_BACKEND:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} WPE_DRM_DEVICE=${WPE_DRM_DEVICE:-} LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-} WEBKIT_DISABLE_DMABUF_RENDERER=${WEBKIT_DISABLE_DMABUF_RENDERER:-} ESPEAK_DATA_PATH=${ESPEAK_DATA_PATH:-}"
+  echo "GDK_BACKEND=${GDK_BACKEND:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} WPE_DRM_DEVICE=${WPE_DRM_DEVICE:-} FLUTTER_INAPPWEBVIEW_LINUX_DISABLE_GL=${FLUTTER_INAPPWEBVIEW_LINUX_DISABLE_GL:-} WEBKIT_DISABLE_DMABUF_RENDERER=${WEBKIT_DISABLE_DMABUF_RENDERER:-} ESPEAK_DATA_PATH=${ESPEAK_DATA_PATH:-}"
 } > "$RUNTIME_LOG" 2>/dev/null || true
 
 exec > >(tee -a "$RUNTIME_LOG") 2>&1
