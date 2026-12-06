@@ -164,9 +164,21 @@ class LinuxCefWebViewController extends AnxWebViewController {
     } catch (_) {}
   }
 
+  static final RegExp _statementPattern = RegExp(
+    r'(^\s*(const|let|var|if|for|while|switch|try|function|class)\b)|[\r\n;]',
+  );
+
   @override
   Future<dynamic> evaluateJavascript({required String source}) async {
     if (_disposed || !_inner.value) return null;
+    if (_statementPattern.hasMatch(source)) {
+      try {
+        await _inner.executeJavaScript(source);
+      } catch (e) {
+        AnxLog.warning('LinuxCefWebViewController executeJavaScript error: $e');
+      }
+      return null;
+    }
     try {
       return await _inner.evaluateJavascript(source);
     } catch (e) {
