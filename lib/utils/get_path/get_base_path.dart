@@ -55,6 +55,8 @@ Future<String> getAnxDocumentsPath() async {
       return (await getApplicationSupportDirectory()).path;
     case AnxPlatformEnum.linux:
       return (await getApplicationSupportDirectory()).path;
+    case AnxPlatformEnum.web:
+      return '';
   }
 }
 

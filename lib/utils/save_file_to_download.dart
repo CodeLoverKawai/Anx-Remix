@@ -48,5 +48,7 @@ Future<String?> saveFileToDownload(
       bytes ??= await File(sourceFilePath!).readAsBytes();
       await file.writeAsBytes(bytes);
       return fileSavePath;
+    case AnxPlatformEnum.web:
+      throw UnsupportedError('Saving files to download is not supported on Web');
   }
 }

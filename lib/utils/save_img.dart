@@ -170,6 +170,8 @@ class SaveImg {
       case AnxPlatformEnum.ohos:
       case AnxPlatformEnum.ios:
         return await iosImgSaver(img, extension, name);
+      case AnxPlatformEnum.web:
+        throw UnsupportedError('Image saving is not supported on Web');
     }
   }
 }

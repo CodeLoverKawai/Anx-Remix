@@ -17,6 +17,8 @@ Future<String> getAnxDataBasesPath() async {
     case AnxPlatformEnum.linux:
       final documentsPath = await getAnxDocumentsPath();
       return '$documentsPath${Platform.pathSeparator}databases';
+    case AnxPlatformEnum.web:
+      throw UnsupportedError('Database path is not supported on Web');
   }
 }
 

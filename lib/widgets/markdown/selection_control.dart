@@ -11,6 +11,7 @@ TextSelectionControls selectionControls() {
     case AnxPlatformEnum.ohos:
     case AnxPlatformEnum.windows:
     case AnxPlatformEnum.linux:
+    case AnxPlatformEnum.web:
       return MaterialTextSelectionControls();
   }
 }

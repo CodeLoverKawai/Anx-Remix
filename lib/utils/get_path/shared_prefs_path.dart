@@ -30,6 +30,8 @@ String getSharedPrefsFileName() {
       return 'com.anxcye.anxReader.plist';
     case AnxPlatformEnum.ohos:
       return 'FlutterSharedPreferences';
+    case AnxPlatformEnum.web:
+      return 'shared_preferences.json';
   }
 }
 
@@ -59,5 +61,7 @@ Future<File> getAnxShredPrefsFile() async {
       final docPath = await getAnxDocumentsPath();
       final sharedPrefsDirPath = '${docPath.split('/base')[0]}/preferences';
       return File('$sharedPrefsDirPath/${getSharedPrefsFileName()}');
+    case AnxPlatformEnum.web:
+      throw UnsupportedError('SharedPreferences file path is not supported on Web');
   }
 }

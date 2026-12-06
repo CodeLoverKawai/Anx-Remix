@@ -12,5 +12,7 @@ Future<Directory> getAnxTempDir() async {
     case AnxPlatformEnum.ios:
     case AnxPlatformEnum.linux:
       return await getTemporaryDirectory();
+    case AnxPlatformEnum.web:
+      throw UnsupportedError('Temp directory is not supported on Web');
   }
 }

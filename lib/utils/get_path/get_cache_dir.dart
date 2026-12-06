@@ -12,5 +12,7 @@ Future<Directory> getAnxCacheDir() async {
     case AnxPlatformEnum.ios:
     case AnxPlatformEnum.linux:
       return await getApplicationCacheDirectory();
+    case AnxPlatformEnum.web:
+      throw UnsupportedError('Cache directory is not supported on Web');
   }
 }

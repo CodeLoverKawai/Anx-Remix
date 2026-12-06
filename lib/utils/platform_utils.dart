@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-enum AnxPlatformEnum { android, ios, macos, windows, ohos, linux }
+enum AnxPlatformEnum { android, ios, macos, windows, ohos, linux, web }
 
 class AnxPlatform {
   static AnxPlatformEnum get type {
     if (kIsWeb) {
-      return AnxPlatformEnum.linux;
+      return AnxPlatformEnum.web;
     }
     if (Platform.isAndroid) {
       return AnxPlatformEnum.android;

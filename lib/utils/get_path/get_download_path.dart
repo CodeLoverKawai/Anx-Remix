@@ -35,5 +35,7 @@ Future<String> getDownloadPath() async {
         }
       }
       return downloadDir.path.replaceAll('\\', '/');
+    case AnxPlatformEnum.web:
+      throw UnsupportedError('Download path is not supported on Web');
   }
 }
