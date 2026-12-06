@@ -1,4 +1,5 @@
 import 'package:anx_reader/dao/base_dao.dart';
+import 'package:anx_reader/dao/web_book_storage.dart';
 import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/utils/platform_utils.dart';
 
@@ -7,9 +8,26 @@ class BookDao extends BaseDao {
 
   static const String table = 'tb_books';
   static List<Book> webBooks = [];
+  static bool _webBooksLoaded = false;
+
+  static void ensureWebBooksLoaded() {
+    if (!AnxPlatform.isWeb || _webBooksLoaded) return;
+    _webBooksLoaded = true;
+    final stored = WebBookStorage.load();
+    if (stored.isNotEmpty && webBooks.isEmpty) {
+      webBooks = stored;
+    }
+  }
+
+  static void persistWebBooks() {
+    if (!AnxPlatform.isWeb) return;
+    _webBooksLoaded = true;
+    WebBookStorage.save(webBooks);
+  }
 
   Future<int> save(Book book) async {
     if (AnxPlatform.isWeb) {
+      ensureWebBooksLoaded();
       if (book.id == -1) {
         book.id = (webBooks.isEmpty
             ? 1
@@ -23,6 +41,7 @@ class BookDao extends BaseDao {
           webBooks.insert(0, book);
         }
       }
+      persistWebBooks();
       return book.id;
     }
     if (book.id != -1) {
@@ -36,6 +55,7 @@ class BookDao extends BaseDao {
 
   Future<void> updateBook(Book book) async {
     if (AnxPlatform.isWeb) {
+      ensureWebBooksLoaded();
       book.updateTime = DateTime.now();
       final idx = webBooks.indexWhere((b) => b.id == book.id);
       if (idx != -1) {
@@ -43,6 +63,7 @@ class BookDao extends BaseDao {
       } else {
         webBooks.insert(0, book);
       }
+      persistWebBooks();
       return;
     }
     book.updateTime = DateTime.now();
@@ -56,6 +77,7 @@ class BookDao extends BaseDao {
 
   Future<List<Book>> selectBooks({bool includeDeleted = true}) {
     if (AnxPlatform.isWeb) {
+      ensureWebBooksLoaded();
       return Future.value(
         webBooks
             .where((b) => includeDeleted ? true : !b.isDeleted)

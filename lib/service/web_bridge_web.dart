@@ -64,6 +64,7 @@ class WebBridge {
               return parseBridgeBook(raw);
             }).toList();
 
+            BookDao.persistWebBooks();
             AnxLog.info(
               '[WebBridge] Synced ${BookDao.webBooks.length} books from host',
             );
@@ -75,6 +76,7 @@ class WebBridge {
             final newBook = parseBridgeBook(raw);
             BookDao.webBooks.removeWhere((b) => b.filePath == newBook.filePath);
             BookDao.webBooks.insert(0, newBook);
+            BookDao.persistWebBooks();
             AnxLog.info('[WebBridge] Book imported from host: ${newBook.title}');
             ref.read(bookListProvider.notifier).refresh();
           }
