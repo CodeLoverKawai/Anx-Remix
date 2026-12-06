@@ -23,10 +23,84 @@ class SystemTts extends BaseTts {
   final FlutterTts flutterTts = FlutterTts();
 
   Process? _spdProcess;
+  String? _linuxEngine; // 'spd-say', 'espeak-ng', 'espeak', or ''
+  bool _linuxEngineChecked = false;
+
+  static const Set<String> _spdVoiceNames = {
+    'male1',
+    'male2',
+    'male3',
+    'female1',
+    'female2',
+    'female3',
+    'child_male',
+    'child_female',
+  };
+
+  Future<String> _resolveLinuxEngine() async {
+    if (_linuxEngineChecked) return _linuxEngine ?? '';
+    _linuxEngineChecked = true;
+    for (final candidate in const ['spd-say', 'espeak-ng', 'espeak']) {
+      try {
+        final res = await Process.run('which', [candidate]);
+        if (res.exitCode == 0 && (res.stdout as String).trim().isNotEmpty) {
+          _linuxEngine = candidate;
+          return candidate;
+        }
+      } catch (_) {}
+    }
+    _linuxEngine = '';
+    return '';
+  }
 
   int _mapVolume(double volume) => ((volume * 200) - 100).clamp(-100, 100).toInt();
   int _mapPitch(double pitch) => ((pitch - 1.0) * 100).clamp(-100, 100).toInt();
   int _mapRate(double rate) => ((rate - 1.0) * 100).clamp(-100, 100).toInt();
+
+  int _mapEspeakAmplitude(double volume) => (volume * 200).clamp(0, 200).round();
+  int _mapEspeakPitch(double pitch) => (pitch * 50).clamp(0, 99).round();
+  int _mapEspeakSpeed(double rate) => (rate * 175).clamp(80, 450).round();
+
+  List<String> _buildLinuxTtsArgs(
+      String engine, String text, String voiceName) {
+    if (engine == 'spd-say') {
+      return [
+        '-w',
+        '-r',
+        _mapRate(rate).toString(),
+        '-p',
+        _mapPitch(pitch).toString(),
+        '-i',
+        _mapVolume(volume).toString(),
+        if (voiceName.isNotEmpty) ...['-t', voiceName],
+        text,
+      ];
+    }
+    // espeak-ng / espeak
+    final useVoice =
+        voiceName.isNotEmpty && !_spdVoiceNames.contains(voiceName);
+    return [
+      '-s',
+      _mapEspeakSpeed(rate).toString(),
+      '-p',
+      _mapEspeakPitch(pitch).toString(),
+      '-a',
+      _mapEspeakAmplitude(volume).toString(),
+      if (useVoice) ...['-v', voiceName],
+      '--',
+      text,
+    ];
+  }
+
+  Future<void> _stopLinuxProcess() async {
+    _spdProcess?.kill();
+    _spdProcess = null;
+    if (_linuxEngine == 'spd-say') {
+      try {
+        await Process.run('spd-say', ['-S']);
+      } catch (_) {}
+    }
+  }
 
   String? _currentVoiceText;
   static String? _prevVoiceText;
@@ -181,21 +255,25 @@ class SystemTts extends BaseTts {
   Future<void> speakWithVoice(String content, String voiceShortName) async {
     await stop();
     if (AnxPlatform.isLinux) {
+      final engine = await _resolveLinuxEngine();
+      if (engine.isEmpty) {
+        updateTtsState(TtsStateEnum.stopped);
+        throw StateError(
+            'No Linux TTS engine found. Install espeak-ng or speech-dispatcher.');
+      }
       updateTtsState(TtsStateEnum.playing);
       try {
-        _spdProcess = await Process.start('spd-say', [
-          '-w',
-          '-r', _mapRate(rate).toString(),
-          '-p', _mapPitch(pitch).toString(),
-          '-i', _mapVolume(volume).toString(),
-          if (voiceShortName.isNotEmpty) ...['-t', voiceShortName],
-          content,
-        ]);
+        _spdProcess = await Process.start(
+          engine,
+          _buildLinuxTtsArgs(engine, content, voiceShortName),
+        );
         await _spdProcess!.exitCode;
         _spdProcess = null;
         updateTtsState(TtsStateEnum.stopped);
       } catch (e) {
+        _spdProcess = null;
         updateTtsState(TtsStateEnum.stopped);
+        rethrow;
       }
       return;
     }
@@ -225,26 +303,36 @@ class SystemTts extends BaseTts {
     }
 
     if (AnxPlatform.isLinux) {
+      final engine = await _resolveLinuxEngine();
+      if (engine.isEmpty) {
+        updateTtsState(TtsStateEnum.stopped);
+        if (content != null) {
+          throw StateError(
+              'No Linux TTS engine found. Install espeak-ng or speech-dispatcher.');
+        }
+        return;
+      }
       updateTtsState(TtsStateEnum.playing);
       final voice = SystemTtsProvider().getSelectedVoice();
       try {
-        _spdProcess = await Process.start('spd-say', [
-          '-w',
-          '-r', _mapRate(rate).toString(),
-          '-p', _mapPitch(pitch).toString(),
-          '-i', _mapVolume(volume).toString(),
-          if (voice.isNotEmpty) ...['-t', voice],
-          _currentVoiceText!,
-        ]);
+        _spdProcess = await Process.start(
+          engine,
+          _buildLinuxTtsArgs(engine, _currentVoiceText!, voice),
+        );
 
         final exitCode = await _spdProcess!.exitCode;
         _spdProcess = null;
 
         if (exitCode == 0 && ttsStateNotifier.value == TtsStateEnum.playing) {
+          if (content != null && epubPlayerKey.currentState == null) {
+            updateTtsState(TtsStateEnum.stopped);
+            return;
+          }
           _currentVoiceText = await getNextTextFunction();
           speak();
         }
       } catch (e) {
+        _spdProcess = null;
         updateTtsState(TtsStateEnum.stopped);
       }
       return;
@@ -261,6 +349,10 @@ class SystemTts extends BaseTts {
     await flutterTts.speak(_currentVoiceText!);
 
     if (!isAndroid && ttsStateNotifier.value == TtsStateEnum.playing) {
+      if (content != null && epubPlayerKey.currentState == null) {
+        updateTtsState(TtsStateEnum.stopped);
+        return;
+      }
       _currentVoiceText = await getNextTextFunction();
       speak();
     }
@@ -270,9 +362,7 @@ class SystemTts extends BaseTts {
   Future<dynamic> stop() async {
     updateTtsState(TtsStateEnum.stopped);
     if (AnxPlatform.isLinux) {
-      _spdProcess?.kill();
-      _spdProcess = null;
-      await Process.run('spd-say', ['-S']);
+      await _stopLinuxProcess();
       _currentVoiceText = null;
       return 1;
     }
@@ -284,9 +374,7 @@ class SystemTts extends BaseTts {
   @override
   Future<void> pause() async {
     if (AnxPlatform.isLinux) {
-      _spdProcess?.kill();
-      _spdProcess = null;
-      await Process.run('spd-say', ['-S']);
+      await _stopLinuxProcess();
       updateTtsState(TtsStateEnum.paused);
       return;
     }
@@ -340,9 +428,45 @@ class SystemTts extends BaseTts {
     restarting = false;
   }
 
+  Future<List<TtsVoice>> _parseEspeakVoices(String engine) async {
+    try {
+      final result = await Process.run(engine, ['--voices']);
+      if (result.exitCode != 0) return [];
+      final lines = (result.stdout as String).split('\n');
+      final voices = <TtsVoice>[];
+      for (var i = 1; i < lines.length; i++) {
+        final trimmed = lines[i].trim();
+        if (trimmed.isEmpty) continue;
+        final parts = trimmed.split(RegExp(r'\s+'));
+        if (parts.length < 4) continue;
+        final lang = parts[1];
+        if (lang == 'variant') continue;
+        final ageGender = parts[2];
+        final name = parts[3].replaceAll('_', ' ');
+        final gender = ageGender.endsWith('/F')
+            ? 'female'
+            : (ageGender.endsWith('/M') ? 'male' : '');
+        voices.add(TtsVoice(
+          shortName: lang,
+          name: name,
+          locale: lang,
+          gender: gender,
+        ));
+      }
+      return voices;
+    } catch (_) {
+      return [];
+    }
+  }
+
   @override
   Future<List<TtsVoice>> getVoices() async {
     if (AnxPlatform.isLinux) {
+      final engine = await _resolveLinuxEngine();
+      if (engine == 'espeak-ng' || engine == 'espeak') {
+        final parsed = await _parseEspeakVoices(engine);
+        if (parsed.isNotEmpty) return parsed;
+      }
       return const [
         TtsVoice(shortName: 'male1', name: 'Male 1', locale: 'en-US', gender: 'male'),
         TtsVoice(shortName: 'male2', name: 'Male 2', locale: 'en-US', gender: 'male'),
@@ -376,9 +500,7 @@ class SystemTts extends BaseTts {
   @override
   Future<void> dispose() async {
     if (AnxPlatform.isLinux) {
-      _spdProcess?.kill();
-      _spdProcess = null;
-      await Process.run('spd-say', ['-S']);
+      await _stopLinuxProcess();
       return;
     }
     await flutterTts.stop();

@@ -137,7 +137,9 @@ class OnlineTts extends BaseTts {
     await _player!.setVolume(volume);
 
     _playerCompleteSubscription = _player!.onPlayerComplete.listen((_) {
-      _playbackCompleter?.complete();
+      if (_playbackCompleter != null && !_playbackCompleter!.isCompleted) {
+        _playbackCompleter!.complete();
+      }
     });
 
     return _player!;
@@ -417,6 +419,11 @@ class OnlineTts extends BaseTts {
   // ============ Public API ============
   @override
   Future<void> speak({String? content}) async {
+    if (content != null && content.isNotEmpty) {
+      await speakWithVoice(content, backend.getSelectedVoice());
+      return;
+    }
+
     _shouldStop = false;
     updateTtsState(TtsStateEnum.playing);
 
@@ -436,7 +443,9 @@ class OnlineTts extends BaseTts {
     updateTtsState(TtsStateEnum.stopped);
 
     // Complete any pending playback
-    _playbackCompleter?.complete();
+    if (_playbackCompleter != null && !_playbackCompleter!.isCompleted) {
+      _playbackCompleter!.complete();
+    }
 
     // Wait for loops to finish
     await _prefetcherCompleter?.future;

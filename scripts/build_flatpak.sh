@@ -138,6 +138,14 @@ if patched != data:
   fi
 done
 
+# Bundle espeak-ng for offline System TTS inside the Flatpak sandbox
+if [ -x /usr/bin/espeak-ng ] && [ -d /usr/share/espeak-ng-data ]; then
+  echo "Bundling espeak-ng and voice data for System TTS..."
+  mkdir -p "$STAGE_DIR/bundle/bin" "$STAGE_DIR/bundle/share"
+  cp -L /usr/bin/espeak-ng "$STAGE_DIR/bundle/bin/espeak-ng"
+  cp -a /usr/share/espeak-ng-data "$STAGE_DIR/bundle/share/espeak-ng-data"
+fi
+
 # Transitively bundle any remaining host shared libraries missing from the Flatpak runtime
 echo "Resolving transitive shared libraries against $RUNTIME//$RUNTIME_VERSION..."
 for _pass in 1 2 3; do
@@ -159,6 +167,7 @@ for _pass in 1 2 3; do
   done < <(
     LD_LIBRARY_PATH="$STAGE_DIR/bundle/lib" ldd \
       "$STAGE_DIR/bundle/$BINARY_NAME" \
+      "$STAGE_DIR/bundle/bin/"* \
       "$STAGE_DIR/bundle/lib/"*.so* \
       "$STAGE_DIR/bundle/libexec/wpe-webkit-2.0/"* 2>/dev/null \
       | grep "=>" | sort -u
@@ -173,6 +182,10 @@ export LD_LIBRARY_PATH="/app/anx_remix/lib:${LD_LIBRARY_PATH:-}"
 
 if [ -d "/app/lib/wpe-webkit-2.0" ]; then
   export WEBKIT_EXEC_PATH="/app/lib/wpe-webkit-2.0"
+fi
+
+if [ -d "/app/share/espeak-ng-data" ]; then
+  export ESPEAK_DATA_PATH="/app/share/espeak-ng-data"
 fi
 
 # Nested bubblewrap sandbox is unavailable inside Flatpak
@@ -357,6 +370,7 @@ finish-args:
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.portal.Desktop
   - --talk-name=org.freedesktop.secrets
+  - --system-talk-name=org.freedesktop.UPower
 modules:
   - name: anx_remix
     buildsystem: simple
@@ -364,6 +378,8 @@ modules:
       - mkdir -p /app/anx_remix /app/bin /app/lib /app/share/applications /app/share/metainfo /app/share/icons/hicolor/512x512/apps
       - cp -a bundle/. /app/anx_remix/
       - if [ -d bundle/libexec/wpe-webkit-2.0 ]; then cp -a bundle/libexec/wpe-webkit-2.0 /app/lib/wpe-webkit-2.0; fi
+      - if [ -x bundle/bin/espeak-ng ]; then install -Dm755 bundle/bin/espeak-ng /app/bin/espeak-ng; fi
+      - if [ -d bundle/share/espeak-ng-data ]; then cp -a bundle/share/espeak-ng-data /app/share/espeak-ng-data; fi
       - install -Dm755 anx-remix-launcher.sh /app/bin/anx-remix
       - install -Dm755 zenity-portal.py /app/bin/zenity
       - install -Dm644 ${APP_ID}.desktop /app/share/applications/${APP_ID}.desktop
