@@ -39,6 +39,16 @@ class AnxVpnService {
 
   Future<void> autoConnectIfEnabled() async {
     if (!isSupported) return;
+    if (Prefs().vpnStarting) {
+      Prefs().vpnStarting = false;
+      Prefs().vpnEnabled = false;
+      statusNotifier.value = const VpnStatus(
+        state: VpnConnectionState.error,
+        error: 'Previous VPN start crashed; auto-connect paused',
+      );
+      AnxLog.severe('AnxVpnService: detected crash during previous VPN start, disabling auto-connect');
+      return;
+    }
     if (!Prefs().vpnEnabled || !Prefs().vpnAutoConnect) return;
     if (Prefs().vpnAuthKey.trim().isEmpty) return;
     await connect();
@@ -84,8 +94,10 @@ class AnxVpnService {
     });
 
     AnxLog.info('AnxVpnService: starting embedded VPN ($prov, host=$host)');
+    Prefs().vpnStarting = true;
     final port = _bridge.start(config);
     if (port <= 0) {
+      Prefs().vpnStarting = false;
       statusNotifier.value = _bridge.getStatus();
       AnxLog.severe('AnxVpnService: start failed: ${statusNotifier.value.error}');
       return false;
@@ -98,6 +110,7 @@ class AnxVpnService {
 
   void disconnect() {
     _stopPolling();
+    Prefs().vpnStarting = false;
     if (isSupported) {
       _bridge.stop();
     }
@@ -110,12 +123,14 @@ class AnxVpnService {
     final next = _bridge.getStatus();
     statusNotifier.value = next;
     if (next.state == VpnConnectionState.connected) {
+      Prefs().vpnStarting = false;
       AnxLog.info(
         'AnxVpnService: connected (${next.tailscaleIp}, proxy=127.0.0.1:${next.proxyPort})',
       );
       _stopPolling();
     } else if (next.state == VpnConnectionState.error ||
         next.state == VpnConnectionState.disconnected) {
+      Prefs().vpnStarting = false;
       if (next.error.isNotEmpty) {
         AnxLog.severe('AnxVpnService: error: ${next.error}');
       }

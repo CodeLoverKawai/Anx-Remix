@@ -43,4 +43,10 @@ extension PrefsVpn on Prefs {
     prefs.setBool('vpnAutoConnect', value);
     notifyListeners();
   }
+
+  bool get vpnStarting => prefs.getBool('vpnStarting') ?? false;
+
+  set vpnStarting(bool value) {
+    prefs.setBool('vpnStarting', value);
+  }
 }

@@ -171,7 +171,14 @@ func handleHTTP(w http.ResponseWriter, r *http.Request, transport *http.Transpor
 }
 
 //export anx_vpn_start
-func anx_vpn_start(configJSON *C.char) C.int {
+func anx_vpn_start(configJSON *C.char) (retPort C.int) {
+	defer func() {
+		if r := recover(); r != nil {
+			setStatus(statusPayload{State: "error", Error: fmt.Sprintf("panic in start: %v", r)})
+			retPort = -1
+		}
+	}()
+
 	if configJSON == nil {
 		setStatus(statusPayload{State: "error", Error: "empty config"})
 		return -1
@@ -186,8 +193,18 @@ func anx_vpn_start(configJSON *C.char) C.int {
 	if strings.TrimSpace(cfg.Hostname) == "" {
 		cfg.Hostname = "anx-remix"
 	}
+
+	var logFile *os.File
 	if strings.TrimSpace(cfg.StateDir) != "" {
 		_ = os.MkdirAll(cfg.StateDir, 0o700)
+		if f, err := os.OpenFile(cfg.StateDir+"/vpn.log", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+			logFile = f
+		}
+	}
+	logf := func(format string, args ...any) {
+		if logFile != nil {
+			_, _ = fmt.Fprintf(logFile, time.Now().Format(time.RFC3339)+" "+format+"\n", args...)
+		}
 	}
 
 	mu.Lock()
@@ -202,7 +219,8 @@ func anx_vpn_start(configJSON *C.char) C.int {
 		AuthKey:    strings.TrimSpace(cfg.AuthKey),
 		ControlURL: strings.TrimSpace(cfg.ControlURL),
 		Dir:        strings.TrimSpace(cfg.StateDir),
-		Logf:       func(string, ...any) {},
+		Logf:       logf,
+		UserLogf:   logf,
 	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -225,12 +243,33 @@ func anx_vpn_start(configJSON *C.char) C.int {
 	mu.Unlock()
 
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logf("proxy panic: %v", r)
+			}
+		}()
 		_ = httpSrv.Serve(ln)
 	}()
 
 	// Bring up tsnet in background so FFI returns immediately with the local proxy port
 	// while status transitions connecting -> connected (or error).
 	go func(s *tsnet.Server, p int, host string) {
+		defer func() {
+			if r := recover(); r != nil {
+				logf("tsnet.Up panic: %v", r)
+				mu.Lock()
+				if tsServer == s {
+					currentState = statusPayload{
+						State:     "error",
+						ProxyPort: p,
+						Hostname:  host,
+						Error:     fmt.Sprintf("panic: %v", r),
+					}
+				}
+				mu.Unlock()
+			}
+		}()
+
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
 
@@ -241,6 +280,7 @@ func anx_vpn_start(configJSON *C.char) C.int {
 			return // Stopped or replaced
 		}
 		if err != nil {
+			logf("tsnet.Up error: %v", err)
 			currentState = statusPayload{
 				State:     "error",
 				ProxyPort: p,
@@ -253,6 +293,7 @@ func anx_vpn_start(configJSON *C.char) C.int {
 		if st != nil && len(st.TailscaleIPs) > 0 {
 			ip = st.TailscaleIPs[0].String()
 		}
+		logf("tsnet.Up connected: ip=%s proxy=127.0.0.1:%d", ip, p)
 		currentState = statusPayload{
 			State:       "connected",
 			ProxyPort:   p,

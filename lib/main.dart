@@ -80,7 +80,11 @@ Future<void> main() async {
 
   if (!kIsWeb) {
     Server().start();
-    unawaited(AnxVpnService.instance.autoConnectIfEnabled());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        unawaited(AnxVpnService.instance.autoConnectIfEnabled());
+      });
+    });
   }
 
   if (!kIsWeb) {
