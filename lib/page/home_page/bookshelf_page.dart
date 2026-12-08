@@ -102,6 +102,7 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
       fileList = files.map((file) => File(file.path!)).toList();
     }
 
+    if (!mounted) return;
     importBookList(fileList, context, ref);
   }
 
@@ -493,6 +494,7 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
                   fileName: file.name,
                 ));
               }
+              if (!mounted) return;
               importBookList(files, context, ref);
               setState(() {
                 _dragging = false;

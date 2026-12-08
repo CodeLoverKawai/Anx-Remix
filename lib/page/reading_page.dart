@@ -708,6 +708,7 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                       icon: const Icon(Icons.copy),
                       tooltip: L10n.of(context).readingPageCopyChapterContent,
                       onPressed: () async {
+                        final l10n = L10n.of(context);
                         try {
                           var content = await epubPlayerKey.currentState
                               ?.theChapterContent();
@@ -716,11 +717,9 @@ class ReadingPageState extends ConsumerState<ReadingPage>
                             await Clipboard.setData(
                                 ClipboardData(text: content!));
                           }
-                          AnxToast.show(L10n.of(context)
-                              .readingPageCopiedCharacters(len));
+                          AnxToast.show(l10n.readingPageCopiedCharacters(len));
                         } catch (e) {
-                          AnxToast.show(
-                              L10n.of(context).readingPageErrorCopyingContent);
+                          AnxToast.show(l10n.readingPageErrorCopyingContent);
                         }
                       },
                     ),

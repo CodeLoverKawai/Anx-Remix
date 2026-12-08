@@ -51,6 +51,8 @@ Future<void> showContextMenu(
     isNewNote = true;
   }
 
+  if (!context.mounted) return;
+
   final renderBox =
       epubPlayerKey.currentContext?.findRenderObject() as RenderBox?;
   final renderBoxSize = renderBox?.size;
