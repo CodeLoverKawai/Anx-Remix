@@ -13,6 +13,7 @@ import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/providers/book_filters.dart';
 import 'package:anx_reader/providers/tags.dart';
 import 'package:anx_reader/service/book.dart';
+import 'package:anx_reader/service/convert_to_epub/md/md_image_resolver.dart';
 import 'package:anx_reader/service/web_bridge.dart';
 import 'package:anx_reader/page/search/search_page.dart';
 import 'package:anx_reader/utils/get_path/get_temp_dir.dart';
@@ -71,7 +72,12 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
     if (await targetFile.exists()) {
       await targetFile.delete();
     }
-    return File(sourcePath).copy(targetPath);
+    final copied = await File(sourcePath).copy(targetPath);
+    final ext = p.extension(fileName).toLowerCase();
+    if (ext == '.md' || ext == '.markdown') {
+      registerMarkdownSourceDir(copied.path, p.dirname(sourcePath));
+    }
+    return copied;
   }
 
   Future<void> _importBook() async {

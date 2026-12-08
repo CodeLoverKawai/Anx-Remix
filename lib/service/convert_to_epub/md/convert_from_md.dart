@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:anx_reader/service/convert_to_epub/create_epub.dart';
+import 'package:anx_reader/service/convert_to_epub/md/md_image_resolver.dart';
 import 'package:anx_reader/service/convert_to_epub/section.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/utils/log/common.dart';
@@ -163,10 +164,42 @@ String _renderInline(String text) {
   // Escape XML in the rest of the text
   processed = _escapeXml(processed);
 
-  // Images: ![alt](url)
+  // Obsidian WikiLink images: ![[path/to/image.png]] or ![[image.png|alt or width]]
   processed = processed.replaceAllMapped(
-      RegExp(r'!\[([^\]]*)\]\(([^)]+)\)'),
-      (match) => '<img alt="${match.group(1)}" src="${match.group(2)}"/>');
+    RegExp(r'!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]'),
+    (match) {
+      final rawTarget = match.group(1)!.trim();
+      final rawLabel = match.group(2)?.trim() ?? '';
+      // If the label is purely numeric (Obsidian width like |300), use filename as alt
+      final alt = (rawLabel.isEmpty || RegExp(r'^\d+(x\d+)?$').hasMatch(rawLabel))
+          ? path.basenameWithoutExtension(rawTarget)
+          : rawLabel;
+      return '<img alt="$alt" src="$rawTarget"/>';
+    },
+  );
+
+  // Standard Markdown images: ![alt](url), ![alt](<url with spaces>), ![alt](url "title")
+  processed = processed.replaceAllMapped(
+    RegExp(r'!\[([^\]]*)\]\(([^)]+)\)'),
+    (match) {
+      final alt = match.group(1)!;
+      String rawDest = match.group(2)!.trim();
+      // Handle escaped angle-bracket destination: &lt;path with spaces.png&gt;
+      if (rawDest.startsWith('&lt;')) {
+        final endBracket = rawDest.indexOf('&gt;');
+        if (endBracket > 4) {
+          rawDest = rawDest.substring(4, endBracket).trim();
+        }
+      } else {
+        // Strip optional title after whitespace (e.g. url &quot;title&quot; or url &apos;title&apos;)
+        final titleSplit = RegExp(r'\s+(?:&quot;|&apos;)').firstMatch(rawDest);
+        if (titleSplit != null) {
+          rawDest = rawDest.substring(0, titleSplit.start).trim();
+        }
+      }
+      return '<img alt="$alt" src="$rawDest"/>';
+    },
+  );
 
   // Links: [text](url)
   processed = processed.replaceAllMapped(
@@ -488,8 +521,14 @@ String markdownToXhtml(String markdown) {
   return buffer.toString().trimRight();
 }
 
-/// Converts a Markdown (.md) file to an EPUB file.
-Future<File> convertFromMd(File file) async {
+/// Converts a Markdown (.md) file to an EPUB file, embedding resolvable images
+/// (local relative/Obsidian files, Base64 data URIs, and remote URLs) inside
+/// `OEBPS/images/` for cross-platform offline reading.
+Future<File> convertFromMd(
+  File file, {
+  String? sourceDir,
+  Directory? outputDir,
+}) async {
   final filename = path.basenameWithoutExtension(file.path);
   AnxLog.info('Convert: Reading Markdown file: ${file.path}');
 
@@ -512,16 +551,30 @@ Future<File> convertFromMd(File file) async {
 
   AnxLog.info('Convert: Markdown title="$title", author="$author"');
 
-  final rawSections = buildMarkdownSections(frontmatterResult.body, title);
-  final formattedSections = rawSections.map((section) {
-    return Section(
-      section.title,
-      markdownToXhtml(section.content),
-      section.level,
-    );
-  }).toList();
+  final registeredDir = consumeMarkdownSourceDir(file.path);
+  final searchDirs = <String>[
+    if (sourceDir != null && sourceDir.isNotEmpty) sourceDir,
+    if (registeredDir != null && registeredDir.isNotEmpty) registeredDir,
+    file.parent.path,
+  ];
+  final imageResolver = MarkdownImageResolver(searchDirs: searchDirs);
 
-  AnxLog.info('Convert: Created ${formattedSections.length} sections from Markdown');
+  final rawSections = buildMarkdownSections(frontmatterResult.body, title);
+  final formattedSections = <Section>[];
+  for (final section in rawSections) {
+    final xhtml = markdownToXhtml(section.content);
+    final resolvedXhtml = await imageResolver.resolveXhtmlImages(xhtml);
+    formattedSections.add(Section(
+      section.title,
+      resolvedXhtml,
+      section.level,
+    ));
+  }
+
+  AnxLog.info(
+    'Convert: Created ${formattedSections.length} sections and '
+    '${imageResolver.assets.length} embedded images from Markdown',
+  );
 
   try {
     final epubFile = await createEpub(
@@ -529,6 +582,8 @@ Future<File> convertFromMd(File file) async {
       author,
       formattedSections,
       isHtmlContent: true,
+      images: imageResolver.assets,
+      outputDir: outputDir,
     );
     AnxLog.info('Convert: Markdown EPUB created successfully at ${epubFile.path}');
     return epubFile;

@@ -1,11 +1,27 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:anx_reader/service/convert_to_epub/generate_toc.dart';
 import 'package:anx_reader/service/convert_to_epub/section.dart';
 import 'package:anx_reader/utils/get_path/get_temp_dir.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:archive/archive_io.dart';
+import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
+
+class EpubImageAsset {
+  const EpubImageAsset({
+    required this.id,
+    required this.href,
+    required this.mediaType,
+    required this.bytes,
+  });
+
+  final String id;
+  final String href;
+  final String mediaType;
+  final Uint8List bytes;
+}
 
 String _escapeXml(String value) {
   return value
@@ -16,20 +32,28 @@ String _escapeXml(String value) {
       .replaceAll("'", '&apos;');
 }
 
+String _sanitizeFileName(String raw) {
+  final cleaned = raw.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  return cleaned.isEmpty ? 'book' : cleaned;
+}
+
 Future<File> createEpub(
   String titleString,
   String authorString,
   // List<String> chapters,
   List<Section> sections, {
   bool isHtmlContent = false,
+  List<EpubImageAsset> images = const [],
+  Directory? outputDir,
 }) async {
   // create epub
-  final cacheDir = await getAnxTempDir();
-  final epubDir = Directory('${cacheDir.path}/$titleString');
+  final cacheDir = outputDir ?? await getAnxTempDir();
+  final safeName = _sanitizeFileName(titleString);
+  final epubDir = Directory('${cacheDir.path}/$safeName');
   if (epubDir.existsSync()) {
     epubDir.deleteSync(recursive: true);
   }
-  epubDir.createSync();
+  epubDir.createSync(recursive: true);
 
   // mimetype
   final mimetypeFile = File('${epubDir.path}/mimetype');
@@ -52,20 +76,35 @@ Future<File> createEpub(
   final oebpsDir = Directory('${epubDir.path}/OEBPS');
   oebpsDir.createSync();
 
+  // Write embedded image assets into OEBPS/
+  for (final image in images) {
+    final targetPath = p.join(oebpsDir.path, image.href);
+    final targetFile = File(targetPath);
+    targetFile.parent.createSync(recursive: true);
+    targetFile.writeAsBytesSync(image.bytes);
+  }
+
   // content.opf
   final contentFile = File('${oebpsDir.path}/content.opf');
   contentFile.createSync();
-  final manifestItems = List.generate(
+  final sectionManifestItems = List.generate(
           sections.length,
           (index) =>
               '    <item id="item$index" href="xhtml/$index.xhtml" media-type="application/xhtml+xml"/>')
       .join('\n');
+  final imageManifestItems = images
+      .map((img) =>
+          '    <item id="${_escapeXml(img.id)}" href="${_escapeXml(img.href)}" media-type="${_escapeXml(img.mediaType)}"/>')
+      .join('\n');
+  final manifestItems = imageManifestItems.isEmpty
+      ? sectionManifestItems
+      : '$sectionManifestItems\n$imageManifestItems';
   final spineItems = List.generate(
           sections.length, (index) => '    <itemref idref="item$index"/>')
       .join('\n');
 
   contentFile.writeAsStringSync('''<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id">
+<package xmlns="http://www.idpf.org/opf" version="3.0" unique-identifier="pub-id">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:title>${_escapeXml(titleString)}</dc:title>
     <dc:creator>${_escapeXml(authorString)}</dc:creator>
@@ -287,7 +326,7 @@ ${bodyContent.isEmpty ? '' : '$bodyContent\n'}
   }
 
   // zip
-  final zipFile = File('${cacheDir.path}/$titleString.epub');
+  final zipFile = File('${cacheDir.path}/$safeName.epub');
   zipFile.createSync();
 
   try {
