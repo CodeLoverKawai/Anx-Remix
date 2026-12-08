@@ -103,49 +103,34 @@ class LinuxCefWebViewController extends AnxWebViewController {
     return null;
   }
 
+  Future<void> _resolveBridge(int id, dynamic result, String? error) async {
+    if (_disposed || !_inner.value || id <= 0) return;
+    try {
+      await _inner.executeJavaScript(
+        'window.__anxResolveCef && window.__anxResolveCef($id, ${jsonEncode(result)}, ${jsonEncode(error)})',
+      );
+    } catch (_) {}
+  }
+
   Future<void> _onBridgeMessage(cef.JavascriptMessage msg) async {
     if (_disposed) return;
+    int id = 0;
     try {
       final decoded = _decodeChannelPayload(msg.message);
-      if (decoded == null) {
-        await _inner.sendJavaScriptChannelCallBack(
-          false,
-          'null',
-          msg.callbackId,
-          msg.frameId,
-        );
-        return;
-      }
+      if (decoded == null) return;
+      id = (decoded['id'] as num?)?.toInt() ?? 0;
       final name = decoded['name'] as String? ?? '';
       final args = (decoded['args'] as List<dynamic>?) ?? const [];
       final handler = _handlers[name];
       if (handler == null) {
-        await _inner.sendJavaScriptChannelCallBack(
-          false,
-          'null',
-          msg.callbackId,
-          msg.frameId,
-        );
+        await _resolveBridge(id, null, null);
         return;
       }
       final result = await Future.sync(() => handler(args));
-      final encoded = jsonEncode(result);
-      await _inner.sendJavaScriptChannelCallBack(
-        false,
-        encoded,
-        msg.callbackId,
-        msg.frameId,
-      );
+      await _resolveBridge(id, result, null);
     } catch (e) {
       AnxLog.severe('LinuxCefWebViewController handler error: $e');
-      try {
-        await _inner.sendJavaScriptChannelCallBack(
-          false,
-          jsonEncode({'__anxError': e.toString()}),
-          msg.callbackId,
-          msg.frameId,
-        );
-      } catch (_) {}
+      await _resolveBridge(id, null, e.toString());
     }
   }
 
@@ -213,7 +198,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
       window.external.JavaScriptChannel(
         'anxAsyncResult',
         { id: $id, value: __res },
-        function() {}
+        null
       );
     }
   } catch (e) {
@@ -221,7 +206,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
       window.external.JavaScriptChannel(
         'anxAsyncResult',
         { id: $id, error: String(e) },
-        function() {}
+        null
       );
     }
   }

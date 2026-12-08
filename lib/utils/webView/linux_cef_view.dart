@@ -7,6 +7,20 @@ const String kCefBridgeScript = r'''
 (function() {
   if (window.__anxCefBridgeInstalled) return;
   window.__anxCefBridgeInstalled = true;
+  let nextId = 1;
+  const pending = new Map();
+
+  window.__anxResolveCef = function(id, result, error) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    if (error) {
+      entry.reject(new Error(error));
+    } else {
+      entry.resolve(result);
+    }
+  };
+
   window.flutter_inappwebview = {
     callHandler: function(name, ...args) {
       return new Promise((resolve, reject) => {
@@ -15,16 +29,12 @@ const String kCefBridgeScript = r'''
             resolve(undefined);
             return;
           }
+          const id = nextId++;
+          pending.set(id, { resolve, reject });
           window.external.JavaScriptChannel(
             'anxBridge',
-            { name: name, args: args },
-            function(res) {
-              if (res && typeof res === 'object' && res.__anxError) {
-                reject(new Error(res.__anxError));
-              } else {
-                resolve(res);
-              }
-            }
+            { id: id, name: name, args: args },
+            null
           );
         } catch (e) {
           reject(e);
