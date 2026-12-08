@@ -1,13 +1,14 @@
 # Changelog
 
 ## 1.16.3-remix+8
+- Feat(md): Embed local, Obsidian `![[...]]`, Base64, and remote `http`/`https` images into `OEBPS/images/` during `.md → .epub` conversion across all platforms
 - Feat(linux): Wire `AnxHeadlessWebView` to Chromium/CEF 149 for local book metadata/cover import and AI content search
 - Fix(linux): Vendorize Linux-only `webview_cef` (keeping macOS/Windows builds untouched) with pixel buffer reuse (`delete[]` + finalize cleanup), guarded `CefFrame::GetIdentifier()` comparison, and persistent `$XDG_DATA_HOME/anx_remix/cef_cache`
-- Fix(linux): Resolve CEF JS bridge promises via `executeJavaScript` to avoid `webview_cef` `std::stoll` crashes when switching books
+- Fix(linux): Resolve CEF JS bridge promises via `executeJavaScript` to avoid `webview_cef` `std::stoll` crashes when switching books, and fix false "Unsupported Webview Version" dialog on Chromium 149
 - Fix(sync): Refresh bookshelf and groups via root `ProviderContainer` so post-sync UI updates never fail on a disposed `WidgetRef`
 - Fix(ui): Guard `BuildContext` usage across async gaps in bookshelf import, reading page, and context menu; harden book import against benign EPUB console errors
 - Chore(flatpak): Remove obsolete WPE/WebKit launcher environment variables and manifest steps
-- Test: Add 6 unit tests for `LinuxCefWebViewController` bridge helpers (83/83 tests passing)
+- Test: Add unit tests for `LinuxCefWebViewController` bridge helpers and Markdown EPUB image embedding (86/86 tests passing)
 
 ## 1.16.2-remix+7
 - Feat(linux): Migrate Linux reader to Chromium/CEF 149 (`webview_cef`) rendering directly to a Flutter `Texture` for native floating overlays, selection context menu, highlights, notes, and bookmarks
