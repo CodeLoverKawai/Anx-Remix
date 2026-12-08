@@ -9,8 +9,10 @@ on:
 jobs:
   analyze-and-test:
     runs-on: ubuntu-latest
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
@@ -19,6 +21,9 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Generate code (Freezed / Riverpod / JSON)
+        run: dart run build_runner build --delete-conflicting-outputs
 
       - name: Static analysis
         run: flutter analyze --no-pub --no-fatal-infos lib test
