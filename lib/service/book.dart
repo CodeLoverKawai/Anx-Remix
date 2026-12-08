@@ -646,9 +646,8 @@ Future<void> getBookMetadata(
     },
     onConsoleMessage: (controller, consoleMessage) {
       if (consoleMessage.messageLevel == ConsoleMessageLevel.ERROR) {
-        headlessInAppWebView?.dispose();
-        headlessInAppWebView = null;
-        throw Exception('Webview: ${consoleMessage.message}');
+        AnxLog.warning('Import webview console error: ${consoleMessage.message}');
+        return;
       }
       webviewConsoleMessage(controller, consoleMessage);
     },

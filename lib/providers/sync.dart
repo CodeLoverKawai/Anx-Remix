@@ -311,8 +311,15 @@ class Sync extends _$Sync {
       imageCache.clearLiveImages();
 
       try {
-        ref?.read(bookListProvider.notifier).refresh();
-        ref?.read(groupDaoProvider.notifier).refresh();
+        final ctx = navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          final container = ProviderScope.containerOf(ctx, listen: false);
+          container.read(bookListProvider.notifier).refresh();
+          container.read(groupDaoProvider.notifier).refresh();
+        } else {
+          ref?.read(bookListProvider.notifier).refresh();
+          ref?.read(groupDaoProvider.notifier).refresh();
+        }
       } catch (e) {
         AnxLog.info('Failed to refresh book list: $e');
       }

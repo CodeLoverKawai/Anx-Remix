@@ -89,7 +89,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
     };
   }
 
-  Map<String, dynamic>? _decodeChannelPayload(String raw) {
+  static Map<String, dynamic>? decodeChannelPayload(String raw) {
     dynamic decoded = jsonDecode(raw);
     if (decoded is String) {
       decoded = jsonDecode(decoded);
@@ -103,12 +103,18 @@ class LinuxCefWebViewController extends AnxWebViewController {
     return null;
   }
 
+  static String buildResolveBridgeScript(int id, dynamic result, String? error) {
+    return 'window.__anxResolveCef && window.__anxResolveCef($id, ${jsonEncode(result)}, ${jsonEncode(error)})';
+  }
+
+  static bool isStatementScript(String source) {
+    return _statementPattern.hasMatch(source);
+  }
+
   Future<void> _resolveBridge(int id, dynamic result, String? error) async {
     if (_disposed || !_inner.value || id <= 0) return;
     try {
-      await _inner.executeJavaScript(
-        'window.__anxResolveCef && window.__anxResolveCef($id, ${jsonEncode(result)}, ${jsonEncode(error)})',
-      );
+      await _inner.executeJavaScript(buildResolveBridgeScript(id, result, error));
     } catch (_) {}
   }
 
@@ -116,7 +122,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
     if (_disposed) return;
     int id = 0;
     try {
-      final decoded = _decodeChannelPayload(msg.message);
+      final decoded = decodeChannelPayload(msg.message);
       if (decoded == null) return;
       id = (decoded['id'] as num?)?.toInt() ?? 0;
       final name = decoded['name'] as String? ?? '';
@@ -137,7 +143,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
   void _onAsyncResultMessage(cef.JavascriptMessage msg) {
     if (_disposed) return;
     try {
-      final decoded = _decodeChannelPayload(msg.message);
+      final decoded = decodeChannelPayload(msg.message);
       if (decoded == null) return;
       final id = (decoded['id'] as num?)?.toInt();
       if (id == null) return;
@@ -156,7 +162,7 @@ class LinuxCefWebViewController extends AnxWebViewController {
   @override
   Future<dynamic> evaluateJavascript({required String source}) async {
     if (_disposed || !_inner.value) return null;
-    if (_statementPattern.hasMatch(source)) {
+    if (isStatementScript(source)) {
       try {
         await _inner.executeJavaScript(source);
       } catch (e) {
