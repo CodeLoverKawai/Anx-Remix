@@ -157,6 +157,8 @@ dependency_overrides:
       url: https://github.com/Anxcye/langchain_dart.git
       ref: 310fb6b3
       path: packages/langchain_anthropic
+  webview_cef:
+    path: third_party/webview_cef
 #  analyzer: ^8.0.0
 
 

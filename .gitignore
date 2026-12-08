@@ -86,3 +86,7 @@ assets/foliate-js/node_modules/
 linux/libs/**/*.so
 android/app/src/main/jniLibs/**/libanx_vpn.so
 android/build/
+
+# Vendorized webview_cef downloaded prebuilts (downloaded automatically on Linux CMake build)
+third_party/webview_cef/third/cef
+third_party/webview_cef/linux/prebuilt.zip
