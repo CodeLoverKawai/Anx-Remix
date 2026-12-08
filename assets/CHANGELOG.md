@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.16.3-remix+8
+- Feat(linux): Wire `AnxHeadlessWebView` to Chromium/CEF 149 for local book metadata/cover import and AI content search
+- Fix(linux): Vendorize Linux-only `webview_cef` (keeping macOS/Windows builds untouched) with pixel buffer reuse (`delete[]` + finalize cleanup), guarded `CefFrame::GetIdentifier()` comparison, and persistent `$XDG_DATA_HOME/anx_remix/cef_cache`
+- Fix(linux): Resolve CEF JS bridge promises via `executeJavaScript` to avoid `webview_cef` `std::stoll` crashes when switching books
+- Fix(sync): Refresh bookshelf and groups via root `ProviderContainer` so post-sync UI updates never fail on a disposed `WidgetRef`
+- Fix(ui): Guard `BuildContext` usage across async gaps in bookshelf import, reading page, and context menu; harden book import against benign EPUB console errors
+- Chore(flatpak): Remove obsolete WPE/WebKit launcher environment variables and manifest steps
+- Test: Add 6 unit tests for `LinuxCefWebViewController` bridge helpers (83/83 tests passing)
+
+## 1.16.2-remix+7
+- Feat(linux): Migrate Linux reader to Chromium/CEF 149 (`webview_cef`) rendering directly to a Flutter `Texture` for native floating overlays, selection context menu, highlights, notes, and bookmarks
+- Feat(vpn): Add embedded userspace Tailscale (`tsnet` v1.106.4) VPN for Linux & Android without system VPN
+- Feat(statistics): Add 4 new dashboard tiles (daily goal, records, habits, top authors/tags)
+- Fix(tts,flatpak): Bundle `espeak-ng` + voice data, add UPower D-Bus permissions, frameless window, hardware Skia OpenGL, and rotating `anx_reader.log` + `runtime.log`
+- Chore(android): Upgrade to Gradle 9.5.0 / AGP 9.3.1 / Kotlin 2.4.20 for Flutter 3.50
+
 ## 1.16.1-remix+6
 - Feat(web): Persist `BookDao.webBooks` in browser `localStorage` with tested JSON codec and configurable `ANX_FOLIATE_URL`
 - Feat(l10n): Complete all 20 missing Spanish translations (100% `es` coverage)
