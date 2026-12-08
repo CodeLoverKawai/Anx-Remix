@@ -153,31 +153,22 @@ if [ -d "/app/share/espeak-ng-data" ]; then
   export ESPEAK_DATA_PATH="/app/share/espeak-ng-data"
 fi
 
-# Nested bubblewrap sandbox is unavailable inside Flatpak
-export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
-
 # Match Wayland backend on Wayland sessions (Hyprland, GNOME, etc.)
 if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
   export GDK_BACKEND=wayland
 fi
 
-# Negotiate SHM buffers between WPEWebProcess (wrapped with LIBGL_ALWAYS_SOFTWARE=1)
-# and Flutter's hardware-accelerated Skia OpenGL texture (InAppWebViewEGLTexture).
-if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER:-}" ]; then
-  export WEBKIT_DISABLE_DMABUF_RENDERER=1
-fi
-
-# Persist native stdout/stderr (WPE WebKit, GTK, GL, GStreamer, TTS)
-# to runtime.log (with 1-session rotation) while still printing to terminal.
+# Persist native stdout/stderr (CEF, GTK, GL, TTS) to runtime.log
+# (with 1-session rotation) while still printing to terminal.
 LOG_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/anx_remix"
-mkdir -p "$LOG_DIR" 2>/dev/null || true
+mkdir -p "$LOG_DIR/cef_cache" 2>/dev/null || true
 RUNTIME_LOG="$LOG_DIR/runtime.log"
 if [ -f "$RUNTIME_LOG" ]; then
   mv -f "$RUNTIME_LOG" "${RUNTIME_LOG}.1" 2>/dev/null || true
 fi
 {
   echo "=== Anx Remix launch: $(date -Iseconds) ==="
-  echo "GDK_BACKEND=${GDK_BACKEND:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} WPE_DRM_DEVICE=${WPE_DRM_DEVICE:-} WEBKIT_DISABLE_DMABUF_RENDERER=${WEBKIT_DISABLE_DMABUF_RENDERER:-} ESPEAK_DATA_PATH=${ESPEAK_DATA_PATH:-}"
+  echo "GDK_BACKEND=${GDK_BACKEND:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} ESPEAK_DATA_PATH=${ESPEAK_DATA_PATH:-}"
 } > "$RUNTIME_LOG" 2>/dev/null || true
 
 exec > >(tee -a "$RUNTIME_LOG") 2>&1
@@ -351,7 +342,6 @@ modules:
     build-commands:
       - mkdir -p /app/anx_remix /app/bin /app/lib /app/share/applications /app/share/metainfo /app/share/icons/hicolor/512x512/apps
       - cp -a bundle/. /app/anx_remix/
-      - if [ -d bundle/libexec/wpe-webkit-2.0 ]; then cp -a bundle/libexec/wpe-webkit-2.0 /app/lib/wpe-webkit-2.0; fi
       - if [ -x bundle/bin/espeak-ng ]; then install -Dm755 bundle/bin/espeak-ng /app/bin/espeak-ng; fi
       - if [ -d bundle/share/espeak-ng-data ]; then cp -a bundle/share/espeak-ng-data /app/share/espeak-ng-data; fi
       - install -Dm755 anx-remix-launcher.sh /app/bin/anx-remix
