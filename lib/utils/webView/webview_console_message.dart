@@ -57,7 +57,7 @@ void handleWebviewVersion(String message) {
 }
 
 void webviewConsoleMessage(
-  InAppWebViewController controller,
+  dynamic controller,
   ConsoleMessage consoleMessage,
 ) {
   const ignoreMsg = [

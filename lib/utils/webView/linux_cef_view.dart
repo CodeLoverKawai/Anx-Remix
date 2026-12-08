@@ -3,7 +3,7 @@ import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_cef/webview_cef.dart' as cef;
 
-const String _kCefBridgeScript = r'''
+const String kCefBridgeScript = r'''
 (function() {
   if (window.__anxCefBridgeInstalled) return;
   window.__anxCefBridgeInstalled = true;
@@ -72,7 +72,7 @@ class _LinuxCefViewState extends State<LinuxCefView> {
   void initState() {
     super.initState();
     final scripts = cef.InjectUserScripts()
-      ..add(cef.UserScript(_kCefBridgeScript, cef.ScriptInjectTime.LOAD_START));
+      ..add(cef.UserScript(kCefBridgeScript, cef.ScriptInjectTime.LOAD_START));
     _cefController = cef.WebviewManager().createWebView(
       loading: const SizedBox.expand(),
       injectUserScripts: scripts,
@@ -96,7 +96,7 @@ class _LinuxCefViewState extends State<LinuxCefView> {
             _cefController.setJavaScriptChannels(
               _anxController.createChannels(),
             );
-            _cefController.executeJavaScript(_kCefBridgeScript);
+            _cefController.executeJavaScript(kCefBridgeScript);
           },
           onLoadEnd: (controller, url) {
             if (_disposed) return;

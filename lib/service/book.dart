@@ -599,6 +599,37 @@ Future<void> getBookMetadata(
   String bookUrl = "http://127.0.0.1:${Server().port}/$serverFileName";
   AnxLog.info("import start: book url: $bookUrl");
 
+  void registerMetadataHandler(dynamic controller) {
+    controller.addJavaScriptHandler(
+        handlerName: 'onMetadata',
+        callback: (args) async {
+          Map<String, dynamic> metadata = args[0];
+          String title = metadata['title'] ?? 'Unknown';
+          dynamic authorData = metadata['author'];
+          String author = authorData is String
+              ? authorData
+              : authorData
+                      ?.map((author) =>
+                          author is String ? author : author['name'])
+                      ?.join(', ') ??
+                  'Unknown';
+
+          // base64 cover
+          String cover = metadata['cover'] ?? '';
+          String description = metadata['description'] ?? '';
+          saveBook(
+            file,
+            title,
+            author,
+            description,
+            md5,
+            cover,
+            provideBook: book,
+          );
+          ref?.read(bookListProvider.notifier).refresh();
+        });
+  }
+
   AnxHeadlessWebView webview = AnxHeadlessWebView(
     webViewEnvironment: webViewEnvironment,
     initialUrlRequest: URLRequest(
@@ -607,36 +638,11 @@ Future<void> getBookMetadata(
       cfi,
       importing: true,
     ))),
+    onWebViewCreated: (controller) {
+      registerMetadataHandler(controller);
+    },
     onLoadStop: (controller, url) async {
-      controller.addJavaScriptHandler(
-          handlerName: 'onMetadata',
-          callback: (args) async {
-            Map<String, dynamic> metadata = args[0];
-            String title = metadata['title'] ?? 'Unknown';
-            dynamic authorData = metadata['author'];
-            String author = authorData is String
-                ? authorData
-                : authorData
-                        ?.map((author) =>
-                            author is String ? author : author['name'])
-                        ?.join(', ') ??
-                    'Unknown';
-
-            // base64 cover
-            String cover = metadata['cover'] ?? '';
-            String description = metadata['description'] ?? '';
-            saveBook(
-              file,
-              title,
-              author,
-              description,
-              md5,
-              cover,
-              provideBook: book,
-            );
-            ref?.read(bookListProvider.notifier).refresh();
-            // return;
-          });
+      registerMetadataHandler(controller);
     },
     onConsoleMessage: (controller, consoleMessage) {
       if (consoleMessage.messageLevel == ConsoleMessageLevel.ERROR) {

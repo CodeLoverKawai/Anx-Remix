@@ -11,6 +11,7 @@ import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/utils/webView/gererate_url.dart';
 import 'package:anx_reader/utils/webView/webview_console_message.dart';
 import 'package:anx_reader/utils/webView/anx_headless_webview.dart';
+import 'package:anx_reader/utils/webView/anx_webview_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
@@ -124,7 +125,7 @@ class _HeadlessSearchSession {
   final VoidCallback idleCallback;
 
   AnxHeadlessWebView? _webView;
-  InAppWebViewController? _controller;
+  AnxWebViewController? _controller;
   final _AsyncLock _lock = _AsyncLock();
   Completer<void>? _readyCompleter;
   _ActiveSearch? _activeSearch;
