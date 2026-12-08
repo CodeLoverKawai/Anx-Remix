@@ -686,10 +686,13 @@ void WebviewHandler::sendJavaScriptChannelCallBack(const bool error, const std::
             const std::string currentId = frame->GetIdentifier().ToString();
             bool identifierMatch = (currentId == frameId);
             if (!identifierMatch && !currentId.empty() && !frameId.empty()) {
-                try {
-                    identifierMatch = (std::stoll(currentId) == std::stoll(frameId));
-                } catch (...) {
-                    identifierMatch = false;
+                char* end1 = nullptr;
+                char* end2 = nullptr;
+                long long id1 = std::strtoll(currentId.c_str(), &end1, 10);
+                long long id2 = std::strtoll(frameId.c_str(), &end2, 10);
+                if (end1 != currentId.c_str() && *end1 == '\0' &&
+                    end2 != frameId.c_str() && *end2 == '\0') {
+                    identifierMatch = (id1 == id2);
                 }
             }
             if (identifierMatch) {
