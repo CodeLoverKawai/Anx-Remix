@@ -39,22 +39,34 @@ public:
 
   virtual ~WebviewTextureRenderer()
   {
-    fl_texture_registrar_unregister_texture(register_, FL_TEXTURE(texture));
+    if (register_ != nullptr && texture != nullptr) {
+      fl_texture_registrar_unregister_texture(register_, FL_TEXTURE(texture));
+    }
+    if (texture != nullptr) {
+      g_object_unref(texture);
+      texture = nullptr;
+    }
     register_ = nullptr;
   }
 
   virtual void onFrame(const void *buffer, int32_t width, int32_t height) override
   {
-    if (width <= 0 || height <= 0 || buffer == nullptr) return;
-    texture->width = width;
-    texture->height = height;
-    const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
-    if (texture->buffer == nullptr || texture->buffer_capacity < size) {
-      delete[] texture->buffer;
-      texture->buffer = new uint8_t[size];
-      texture->buffer_capacity = size;
+    if (width <= 0 || height <= 0 || buffer == nullptr ||
+        texture == nullptr || register_ == nullptr) {
+      return;
     }
-    webview_cef::SwapBufferFromBgraToRgba((void *)texture->buffer, buffer, width, height);
+    const size_t size = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+    g_mutex_lock(&texture->mutex);
+    if (texture->back_buffer == nullptr || texture->back_capacity < size) {
+      delete[] texture->back_buffer;
+      texture->back_buffer = new uint8_t[size];
+      texture->back_capacity = size;
+    }
+    webview_cef::SwapBufferFromBgraToRgba((void *)texture->back_buffer, buffer, width, height);
+    texture->back_width = static_cast<uint32_t>(width);
+    texture->back_height = static_cast<uint32_t>(height);
+    texture->has_new_frame = TRUE;
+    g_mutex_unlock(&texture->mutex);
     fl_texture_registrar_mark_texture_frame_available(register_, FL_TEXTURE(texture));
   }
   FlTextureRegistrar *register_;

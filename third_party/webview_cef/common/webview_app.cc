@@ -167,7 +167,10 @@ void WebviewApp::OnBeforeCommandLineProcessing(const CefString &process_type, Ce
     // selected by m_uMode above, like the other platforms.
 #endif
 #ifdef __linux__
-                                           
+    command_line->AppendSwitchWithValue("password-store", "basic");
+    command_line->AppendSwitch("disable-renderer-accessibility");
+    command_line->AppendSwitch("disable-background-networking");
+    command_line->AppendSwitch("disable-component-update");
 #endif
 }
 

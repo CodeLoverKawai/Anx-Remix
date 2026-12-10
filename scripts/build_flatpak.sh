@@ -153,6 +153,9 @@ if [ -d "/app/share/espeak-ng-data" ]; then
   export ESPEAK_DATA_PATH="/app/share/espeak-ng-data"
 fi
 
+# Disable AT-SPI accessibility bridge noise in headless/sandboxed D-Bus proxy
+export NO_AT_BRIDGE=1
+
 # Match Wayland backend on Wayland sessions (Hyprland, GNOME, etc.)
 if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
   export GDK_BACKEND=wayland
@@ -171,7 +174,11 @@ fi
   echo "GDK_BACKEND=${GDK_BACKEND:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} ESPEAK_DATA_PATH=${ESPEAK_DATA_PATH:-}"
 } > "$RUNTIME_LOG" 2>/dev/null || true
 
-exec > >(tee -a "$RUNTIME_LOG") 2>&1
+if [ -t 1 ]; then
+  exec > >(tee -i -a "$RUNTIME_LOG") 2>&1
+else
+  exec >> "$RUNTIME_LOG" 2>&1
+fi
 exec /app/anx_remix/anx_remix "$@"
 EOF
 chmod +x "$STAGE_DIR/anx-remix-launcher.sh"
@@ -294,7 +301,7 @@ Type=Application
 Terminal=false
 Categories=Office;Viewer;Education;
 MimeType=application/epub+zip;application/pdf;text/markdown;text/plain;
-StartupWMClass=${BINARY_NAME}
+StartupWMClass=${APP_ID}
 EOF
 
 # AppStream metainfo
@@ -332,6 +339,7 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-documents
   - --filesystem=xdg-download
+  - --filesystem=xdg-data/icons:ro
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.portal.Desktop
   - --talk-name=org.freedesktop.secrets

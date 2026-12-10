@@ -145,13 +145,12 @@ class DBHelper {
       case AnxPlatformEnum.windows:
       case AnxPlatformEnum.linux:
         sqfliteFfiInit();
-        databaseFactory = databaseFactoryFfi;
 
         final databasePath = await getAnxDataBasesPath();
         AnxLog.info('Database: database path: $databasePath');
         final path = join(databasePath, 'app_database.db');
 
-        return await databaseFactory.openDatabase(
+        return await databaseFactoryFfi.openDatabase(
           path,
           options: OpenDatabaseOptions(
             version: dbVersion,
