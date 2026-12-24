@@ -18,6 +18,7 @@ import 'package:anx_reader/providers/iap.dart';
 import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/providers/toc_search.dart';
 import 'package:anx_reader/service/convert_to_epub/md/convert_from_md.dart';
+import 'package:anx_reader/service/convert_to_epub/md/convert_from_md_zip.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/service/md5_service.dart';
 import 'package:anx_reader/utils/platform_utils.dart';
@@ -48,6 +49,7 @@ final allowBookExtensions = [
   "pdf",
   "md",
   "markdown",
+  "zip",
 ];
 
 /// import book list and **delete file**
@@ -435,6 +437,12 @@ Future<void> importBook(File file, WidgetRef ref) async {
     file = tempFile;
   } else if (ext == 'md' || ext == 'markdown') {
     final tempFile = await convertFromMd(file);
+    if (file.existsSync()) {
+      file.deleteSync();
+    }
+    file = tempFile;
+  } else if (ext == 'zip') {
+    final tempFile = await convertFromMdZip(file);
     if (file.existsSync()) {
       file.deleteSync();
     }

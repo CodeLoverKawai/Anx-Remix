@@ -2,16 +2,22 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:anx_reader/config/shared_preference_provider.dart';
+import 'package:anx_reader/dao/book.dart';
+import 'package:anx_reader/dao/tag.dart';
 import 'package:anx_reader/enums/hint_key.dart';
 import 'package:anx_reader/enums/sort_field.dart';
 import 'package:anx_reader/enums/sort_order.dart';
+import 'package:anx_reader/enums/sync_direction.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/main.dart';
 import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/models/tag.dart';
+import 'package:anx_reader/page/safe_page.dart';
 import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/providers/book_filters.dart';
+import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/providers/tags.dart';
+import 'package:anx_reader/providers/tb_groups.dart';
 import 'package:anx_reader/service/book.dart';
 import 'package:anx_reader/service/convert_to_epub/md/md_image_resolver.dart';
 import 'package:anx_reader/service/web_bridge.dart';
@@ -20,8 +26,10 @@ import 'package:anx_reader/utils/get_path/get_temp_dir.dart';
 import 'package:anx_reader/utils/color/hash_color.dart';
 import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/log/common.dart';
+import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/widgets/bookshelf/book_bottom_sheet.dart';
 import 'package:anx_reader/widgets/bookshelf/book_folder.dart';
+import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
 import 'package:anx_reader/widgets/bookshelf/sync_button.dart';
 import 'package:anx_reader/widgets/common/container/filled_container.dart';
 import 'package:anx_reader/widgets/common/tag_chip.dart';
@@ -50,8 +58,285 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
   late final _scrollController = widget.controller ?? ScrollController();
   final _gridViewKey = GlobalKey();
   bool _dragging = false;
+  bool _isSelectionMode = false;
+  final Set<int> _selectedBookIds = {};
   final GlobalKey _tagButtonKey = GlobalKey();
   final TextEditingController _editTagController = TextEditingController();
+
+  void _enterSelectionMode([int? initialBookId]) {
+    setState(() {
+      _isSelectionMode = true;
+      if (initialBookId != null) {
+        _selectedBookIds.add(initialBookId);
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedBookIds.clear();
+    });
+  }
+
+  void _toggleBookSelection(int bookId) {
+    setState(() {
+      if (_selectedBookIds.contains(bookId)) {
+        _selectedBookIds.remove(bookId);
+        if (_selectedBookIds.isEmpty) {
+          _isSelectionMode = false;
+        }
+      } else {
+        _selectedBookIds.add(bookId);
+      }
+    });
+  }
+
+  void _toggleFolderSelection(List<Book> folderBooks) {
+    final ids = folderBooks.map((b) => b.id).toSet();
+    final allSelected = ids.every(_selectedBookIds.contains);
+    setState(() {
+      if (allSelected) {
+        _selectedBookIds.removeAll(ids);
+        if (_selectedBookIds.isEmpty) {
+          _isSelectionMode = false;
+        }
+      } else {
+        _selectedBookIds.addAll(ids);
+      }
+    });
+  }
+
+  Future<void> _openSafe() async {
+    final bool unlocked = Prefs().hasSafePin
+        ? await showUnlockSafeDialog(context)
+        : await showSetupSafePinDialog(context);
+    if (!unlocked || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SafePage()),
+    );
+    if (mounted) {
+      await ref.read(bookListProvider.notifier).refresh();
+    }
+  }
+
+  Future<void> _moveSelectedToSafe() async {
+    if (_selectedBookIds.isEmpty) return;
+    final ready = await ensureSafePinConfigured(context);
+    if (!ready || !mounted) return;
+    final count = _selectedBookIds.length;
+    Prefs().addBooksToSafe(_selectedBookIds);
+    await ref.read(bookListProvider.notifier).refresh();
+    _exitSelectionMode();
+    AnxToast.show('$count libro(s) movido(s) a la Caja Fuerte');
+  }
+
+  Future<void> _moveSelectedToFolder(List<Book> allVisibleBooks) async {
+    if (_selectedBookIds.isEmpty) return;
+    final selectedBooks =
+        allVisibleBooks.where((b) => _selectedBookIds.contains(b.id)).toList();
+    if (selectedBooks.isEmpty) return;
+
+    final groups = await ref.read(groupDaoProvider.future);
+    final customGroups = groups.where((g) => g.id > 0).toList();
+    if (!mounted) return;
+
+    final folderNameController = TextEditingController();
+    final chosenGroupId = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Mover ${selectedBooks.length} libro(s) a carpeta'),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.home_outlined),
+                  title: const Text('Estantería principal (sin carpeta)'),
+                  onTap: () => Navigator.of(ctx).pop(0),
+                ),
+                const Divider(),
+                for (final group in customGroups)
+                  ListTile(
+                    leading: const Icon(Icons.folder_outlined),
+                    title: Text(group.name),
+                    onTap: () => Navigator.of(ctx).pop(group.id),
+                  ),
+                const Divider(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: folderNameController,
+                        decoration: const InputDecoration(
+                          labelText: 'Nueva carpeta',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        final newId = selectedBooks.first.id;
+                        Navigator.of(ctx).pop(-newId);
+                      },
+                      child: const Text('Crear'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(null),
+            child: Text(L10n.of(ctx).commonCancel),
+          ),
+        ],
+      ),
+    );
+
+    final newName = folderNameController.text.trim();
+    folderNameController.dispose();
+
+    if (chosenGroupId == null) return;
+
+    int targetGroupId = chosenGroupId;
+    if (chosenGroupId < 0) {
+      targetGroupId = -chosenGroupId;
+      await ref.read(groupDaoProvider.notifier).insertGroup(targetGroupId);
+      if (newName.isNotEmpty) {
+        final created =
+            await ref.read(groupDaoProvider.notifier).getGroup(targetGroupId);
+        if (created != null) {
+          await ref
+              .read(groupDaoProvider.notifier)
+              .updateGroup(created.copyWith(name: newName));
+        }
+      }
+    }
+
+    for (final book in selectedBooks) {
+      await bookDao.updateBook(book.copyWith(groupId: targetGroupId));
+    }
+    await ref.read(bookListProvider.notifier).refresh();
+    _exitSelectionMode();
+    AnxToast.show('${selectedBooks.length} libro(s) movido(s)');
+  }
+
+  Future<void> _manageSelectedTags() async {
+    if (_selectedBookIds.isEmpty) return;
+    final allTags = await ref.read(tagListProvider.future);
+    if (!mounted) return;
+    if (allTags.isEmpty) {
+      AnxToast.show('No hay etiquetas creadas todavía');
+      return;
+    }
+
+    final selectedTagIds = <int>{};
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Etiquetar ${_selectedBookIds.length} libro(s)'),
+          content: SizedBox(
+            width: 360,
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: allTags.map((tag) {
+                  final selected = selectedTagIds.contains(tag.id);
+                  return FilterChip(
+                    label: Text(tag.name),
+                    selected: selected,
+                    onSelected: (val) {
+                      setDialogState(() {
+                        if (val) {
+                          selectedTagIds.add(tag.id);
+                        } else {
+                          selectedTagIds.remove(tag.id);
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(L10n.of(ctx).commonCancel),
+            ),
+            FilledButton(
+              onPressed: selectedTagIds.isEmpty
+                  ? null
+                  : () => Navigator.of(ctx).pop(true),
+              child: const Text('Aplicar'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed != true || selectedTagIds.isEmpty) return;
+
+    for (final bookId in _selectedBookIds) {
+      for (final tagId in selectedTagIds) {
+        await bookTagDao.addRelation(bookId: bookId, tagId: tagId);
+      }
+    }
+    await ref.read(bookListProvider.notifier).refresh();
+    _exitSelectionMode();
+    AnxToast.show('Etiquetas aplicadas');
+  }
+
+  Future<void> _deleteSelectedBooks(List<Book> allVisibleBooks) async {
+    if (_selectedBookIds.isEmpty) return;
+    final selectedBooks =
+        allVisibleBooks.where((b) => _selectedBookIds.contains(b.id)).toList();
+    if (selectedBooks.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(L10n.of(ctx).commonDelete),
+        content: Text(
+          '¿Eliminar ${selectedBooks.length} libro(s) seleccionado(s)?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(L10n.of(ctx).commonCancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(L10n.of(ctx).commonDelete),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    for (final book in selectedBooks) {
+      await bookDao.updateBook(book.copyWith(isDeleted: true));
+    }
+    await ref.read(bookListProvider.notifier).refresh();
+    if (Prefs().webdavStatus) {
+      ref.read(syncProvider.notifier).syncData(SyncDirection.upload, ref);
+    }
+    _exitSelectionMode();
+    AnxToast.show('${selectedBooks.length} libro(s) eliminado(s)');
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -387,7 +672,13 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
 
     List<int> lockedIndices = [];
 
-    Widget buildBookshelfBody = ref.watch(bookListProvider).when(
+    final bookGroupsAsync = ref.watch(bookListProvider);
+    final allVisibleBooks = bookGroupsAsync.whenOrNull(
+          data: (groups) => groups.expand((g) => g).toList(),
+        ) ??
+        const <Book>[];
+
+    Widget buildBookshelfBody = bookGroupsAsync.when(
           data: (books) {
             for (int i = 0; i < books.length; i++) {
               // folder can't be dragged
@@ -400,11 +691,12 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
                 : ReorderableBuilder(
                     // lock all index of books
                     lockedIndices: lockedIndices,
-                    enableDraggable: true,
+                    enableDraggable: !_isSelectionMode,
                     longPressDelay: const Duration(milliseconds: 300),
                     onReorder: (ReorderedListFunction reorderedListFunction) {},
                     scrollController: _scrollController,
                     onDragStarted: (index) {
+                      if (_isSelectionMode) return;
                       if (books[index].length == 1) {
                         handleBottomSheet(context, books[index].first);
                         // add other books to lockedIndices
@@ -431,16 +723,22 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
                           final topLevelKey = ValueKey<String>(
                             book.first.id.toString(),
                           );
+                          final folderWidget = BookFolder(
+                            key: book.length == 1 ? null : topLevelKey,
+                            books: book,
+                            isSelectionMode: _isSelectionMode,
+                            selectedBookIds: _selectedBookIds,
+                            onToggleBook: _toggleBookSelection,
+                            onToggleFolder: _toggleFolderSelection,
+                            onEnterSelectionMode: _enterSelectionMode,
+                          );
                           return book.length == 1
                               ? CustomDraggable(
                                   key: topLevelKey,
                                   data: book.first,
-                                  child: BookFolder(books: book),
+                                  child: folderWidget,
                                 )
-                              : BookFolder(
-                                  key: topLevelKey,
-                                  books: book,
-                                );
+                              : folderWidget;
                         },
                       ),
                     ],
@@ -547,7 +845,41 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
       ],
     );
 
-    PreferredSizeWidget appBar = AppBar(
+    final allVisibleSelected = allVisibleBooks.isNotEmpty &&
+        allVisibleBooks.every((b) => _selectedBookIds.contains(b.id));
+
+    PreferredSizeWidget appBar = _isSelectionMode
+        ? AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: L10n.of(context).commonCancel,
+              onPressed: _exitSelectionMode,
+            ),
+            title: Text('${_selectedBookIds.length} seleccionados'),
+            actions: [
+              IconButton(
+                icon: Icon(
+                  allVisibleSelected ? Icons.deselect : Icons.select_all,
+                ),
+                tooltip: allVisibleSelected
+                    ? 'Deseleccionar todos'
+                    : 'Seleccionar todos',
+                onPressed: () {
+                  setState(() {
+                    if (allVisibleSelected) {
+                      _selectedBookIds.clear();
+                      _isSelectionMode = false;
+                    } else {
+                      _selectedBookIds
+                        ..clear()
+                        ..addAll(allVisibleBooks.map((b) => b.id));
+                    }
+                  });
+                },
+              ),
+            ],
+          )
+        : AppBar(
       forceMaterialTransparency: true,
       title: Container(
           height: 34,
@@ -581,6 +913,16 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
           )),
       actions: [
         const SyncButton(),
+        IconButton(
+          icon: const Icon(Icons.lock_outline),
+          tooltip: 'Caja Fuerte',
+          onPressed: _openSafe,
+        ),
+        IconButton(
+          icon: const Icon(Icons.checklist_rounded),
+          tooltip: 'Seleccionar varios',
+          onPressed: () => _enterSelectionMode(),
+        ),
         IconButton(
           icon: const Icon(Icons.add),
           tooltip: L10n.of(context).importImportNBooks(1),
@@ -650,6 +992,66 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
     return Scaffold(
       appBar: appBar,
       body: body,
+      bottomNavigationBar: _isSelectionMode
+          ? SafeArea(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  border: Border(
+                    top: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _selectedBookIds.isEmpty
+                            ? null
+                            : _moveSelectedToSafe,
+                        icon: const Icon(Icons.lock_outline),
+                        label: const Text('Caja Fuerte'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _selectedBookIds.isEmpty
+                            ? null
+                            : () => _moveSelectedToFolder(allVisibleBooks),
+                        icon: const Icon(Icons.folder_outlined),
+                        label: const Text('Carpeta'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _selectedBookIds.isEmpty
+                            ? null
+                            : _manageSelectedTags,
+                        icon: const Icon(Icons.label_outline),
+                        label: const Text('Etiquetas'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _selectedBookIds.isEmpty
+                            ? null
+                            : () => _deleteSelectedBooks(allVisibleBooks),
+                        icon: Icon(
+                          Icons.delete_outline,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        label: Text(
+                          L10n.of(context).commonDelete,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : null,
     );
   }
 }

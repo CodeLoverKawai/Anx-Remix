@@ -11,6 +11,8 @@ import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
 import 'package:anx_reader/providers/sync_status.dart';
+import 'package:anx_reader/service/convert_to_epub/md/convert_from_md.dart';
+import 'package:anx_reader/service/convert_to_epub/md/convert_from_md_zip.dart';
 import 'package:anx_reader/service/convert_to_epub/txt/convert_from_txt.dart';
 import 'package:anx_reader/service/md5_service.dart';
 import 'package:anx_reader/service/book.dart';
@@ -20,6 +22,7 @@ import 'package:anx_reader/utils/get_path/get_base_path.dart';
 import 'package:anx_reader/utils/share_file.dart';
 import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
+import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
 import 'package:anx_reader/widgets/delete_confirm.dart';
 import 'package:anx_reader/widgets/icon_and_text.dart';
 import 'package:file_picker/file_picker.dart';
@@ -33,9 +36,13 @@ class BookBottomSheet extends ConsumerWidget {
   const BookBottomSheet({
     super.key,
     required this.book,
+    this.onEnterSelectionMode,
+    this.onSafeStatusChanged,
   });
 
   final Book book;
+  final VoidCallback? onEnterSelectionMode;
+  final VoidCallback? onSafeStatusChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -220,9 +227,16 @@ class BookBottomSheet extends ConsumerWidget {
         String extension = p.extension(newFile.name);
         File fileToProcess = newFileObj;
 
-        // Convert TXT to EPUB if needed
-        if (extension.toLowerCase() == '.txt') {
+        // Convert TXT / Markdown / Markdown ZIP to EPUB if needed
+        final lowerExt = extension.toLowerCase();
+        if (lowerExt == '.txt') {
           fileToProcess = await convertFromTxt(newFileObj);
+          extension = '.epub';
+        } else if (lowerExt == '.md' || lowerExt == '.markdown') {
+          fileToProcess = await convertFromMd(newFileObj);
+          extension = '.epub';
+        } else if (lowerExt == '.zip') {
+          fileToProcess = await convertFromMdZip(newFileObj);
           extension = '.epub';
         }
 
@@ -308,7 +322,41 @@ class BookBottomSheet extends ConsumerWidget {
       }
     }
 
+    final isInSafe = Prefs().isBookInSafe(book.id);
+
+    Future<void> handleToggleSafe(BuildContext context) async {
+      if (isInSafe) {
+        Prefs().removeBooksFromSafe([book.id]);
+        await ref.read(bookListProvider.notifier).refresh();
+        onSafeStatusChanged?.call();
+        if (context.mounted) Navigator.pop(context);
+        AnxToast.show('Libro devuelto a la estantería');
+      } else {
+        final ready = await ensureSafePinConfigured(context);
+        if (!ready) return;
+        Prefs().addBooksToSafe([book.id]);
+        await ref.read(bookListProvider.notifier).refresh();
+        onSafeStatusChanged?.call();
+        if (context.mounted) Navigator.pop(context);
+        AnxToast.show('Libro movido a la Caja Fuerte');
+      }
+    }
+
     final actions = [
+      if (onEnterSelectionMode != null)
+        {
+          "icon": Icons.checklist_rounded,
+          "text": 'Seleccionar',
+          "onTap": () {
+            Navigator.pop(context);
+            onEnterSelectionMode!.call();
+          }
+        },
+      {
+        "icon": isInSafe ? Icons.lock_open : Icons.lock_outline,
+        "text": isInSafe ? 'Sacar de Caja Fuerte' : 'Mover a Caja Fuerte',
+        "onTap": () => handleToggleSafe(context),
+      },
       {
         "icon": Icons.visibility_off,
         "text": L10n.of(context).readIncognito,
@@ -359,6 +407,18 @@ class BookBottomSheet extends ConsumerWidget {
                   style: Theme.of(context).textTheme.titleMedium),
             ),
           ),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => handleDetail(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: IconAndText(
+                icon: const Icon(Icons.info_outline),
+                text: L10n.of(context).notesPageDetail,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
           DeleteConfirm(
             delete: () {
               handleDelete(context);

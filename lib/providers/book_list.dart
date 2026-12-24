@@ -100,12 +100,17 @@ class BookList extends _$BookList {
     final selectedTags = ref.watch(tagSelectionProvider);
 
     final books = await bookDao.selectNotDeleteBooks();
-    final filteredByQuery = query == null || query.isEmpty
+    final safeIds = Prefs().safeBookIds;
+    final visibleBooks = safeIds.isEmpty
         ? books
-        : books
+        : books.where((book) => !safeIds.contains(book.id)).toList();
+    final filteredByQuery = query == null || query.isEmpty
+        ? visibleBooks
+        : visibleBooks
             .where(
               (book) =>
-                  book.title.contains(query) || book.author.contains(query),
+                  book.title.toLowerCase().contains(query.toLowerCase()) ||
+                  book.author.toLowerCase().contains(query.toLowerCase()),
             )
             .toList();
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.16.4-remix+9
+- Feat(md-zip): Support importing `.zip` archives containing Markdown (`.md`/`.markdown`) and linked/associated images into EPUB across all platforms (with Zip Slip protection, nested folder resolution, leading-slash/Windows path support, and `__MACOSX` filtering)
+- Feat(safe): Add PIN-protected Book Safe (Caja Fuerte) using local salted SHA-256 PIN hashing that hides protected books and their notes from the main bookshelf and global search
+- Feat(bookshelf): Add multi-select mode in Bookshelf and Safe for batch actions (move to/from Safe, move to/create folder, batch tag assignment, and batch delete)
+- Feat(ui): Add direct `⋮` menu button on book cards and direct **Details** button in `BookBottomSheet` to inspect books without opening the reader; enrich `BookDetail` with quick actions (Read, Safe toggle, Share), format, file size, location, notes count, and editable description/synopsis
+- Test: Add unit tests for `.zip` Markdown conversion and `PrefsSafe` PIN/book storage (92/92 tests passing)
+
 ## 1.16.3-remix+8
 - Feat(md): Embed local, Obsidian `![[...]]`, Base64, and remote `http`/`https` images into `OEBPS/images/` during `.md → .epub` conversion across all platforms
 - Feat(linux): Wire `AnxHeadlessWebView` to Chromium/CEF 149 for local book metadata/cover import and AI content search

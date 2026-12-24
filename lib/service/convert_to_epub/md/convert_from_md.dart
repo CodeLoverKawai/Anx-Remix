@@ -527,9 +527,13 @@ String markdownToXhtml(String markdown) {
 Future<File> convertFromMd(
   File file, {
   String? sourceDir,
+  List<String>? extraSearchDirs,
+  String? fallbackTitle,
   Directory? outputDir,
 }) async {
-  final filename = path.basenameWithoutExtension(file.path);
+  final filename = (fallbackTitle != null && fallbackTitle.trim().isNotEmpty)
+      ? fallbackTitle.trim()
+      : path.basenameWithoutExtension(file.path);
   AnxLog.info('Convert: Reading Markdown file: ${file.path}');
 
   final rawContent = readFileWithEncoding(file);
@@ -556,6 +560,9 @@ Future<File> convertFromMd(
     if (sourceDir != null && sourceDir.isNotEmpty) sourceDir,
     if (registeredDir != null && registeredDir.isNotEmpty) registeredDir,
     file.parent.path,
+    if (extraSearchDirs != null)
+      for (final dir in extraSearchDirs)
+        if (dir.isNotEmpty) dir,
   ];
   final imageResolver = MarkdownImageResolver(searchDirs: searchDirs);
 

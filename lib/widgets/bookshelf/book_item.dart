@@ -13,18 +13,33 @@ class BookItem extends ConsumerWidget {
   const BookItem({
     super.key,
     required this.book,
+    this.isSelectionMode = false,
+    this.isSelected = false,
+    this.onToggleSelect,
+    this.onEnterSelectionMode,
+    this.onSafeStatusChanged,
   });
 
   final Book book;
+  final bool isSelectionMode;
+  final bool isSelected;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onEnterSelectionMode;
+  final VoidCallback? onSafeStatusChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    Future<void> handleLongPress(BuildContext context) async {
-      showModalBottomSheet(
-          context: context,
-          builder: (BuildContext context) {
-            return BookBottomSheet(book: book);
-          });
+    Future<void> openMenu(BuildContext context) async {
+      await showModalBottomSheet(
+        context: context,
+        builder: (BuildContext context) {
+          return BookBottomSheet(
+            book: book,
+            onEnterSelectionMode: onEnterSelectionMode,
+            onSafeStatusChanged: onSafeStatusChanged,
+          );
+        },
+      );
     }
 
     BookSyncStatusEnum bookSyncStatus =
@@ -47,42 +62,96 @@ class BookItem extends ConsumerWidget {
             }) ??
             BookSyncStatusEnum.checking;
 
+    final colorScheme = Theme.of(context).colorScheme;
+
     return GestureDetector(
       onTap: () {
-        pushToReadingPage(ref, context, book);
+        if (isSelectionMode) {
+          onToggleSelect?.call();
+        } else {
+          pushToReadingPage(ref, context, book);
+        }
       },
       onLongPress: () {
-        handleLongPress(context);
+        if (isSelectionMode) {
+          onToggleSelect?.call();
+        } else {
+          openMenu(context);
+        }
       },
       onSecondaryTap: () {
-        handleLongPress(context);
+        if (isSelectionMode) {
+          onToggleSelect?.call();
+        } else {
+          openMenu(context);
+        }
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Hero(
-              tag: book.coverFullPath,
-              child: Container(
-                decoration: BoxDecoration(
-                  boxShadow: [
-                    if (!Prefs().eInkMode)
-                      BoxShadow(
-                        color: Colors.grey.withAlpha(100),
-                        spreadRadius: 5,
-                        blurRadius: 10,
-                        offset: const Offset(0, 2),
-                      ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: BookCover(book: book),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Hero(
+                  tag: book.coverFullPath,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: isSelected
+                          ? Border.all(
+                              color: colorScheme.primary,
+                              width: 3,
+                            )
+                          : null,
+                      boxShadow: [
+                        if (!Prefs().eInkMode)
+                          BoxShadow(
+                            color: Colors.grey.withAlpha(100),
+                            spreadRadius: 5,
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
+                          ),
+                      ],
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: BookCover(book: book),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                if (isSelectionMode)
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected
+                            ? colorScheme.primary
+                            : colorScheme.surface.withAlpha(210),
+                        border: Border.all(
+                          color: isSelected
+                              ? colorScheme.primary
+                              : colorScheme.outline,
+                          width: 2,
+                        ),
+                      ),
+                      child: isSelected
+                          ? Icon(
+                              Icons.check,
+                              size: 16,
+                              color: colorScheme.onPrimary,
+                            )
+                          : null,
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 5),
@@ -110,6 +179,18 @@ class BookItem extends ConsumerWidget {
                         width: 20,
                         child: BookSyncStatusIcon(
                           syncStatus: bookSyncStatus,
+                        ),
+                      ),
+                    if (!isSelectionMode)
+                      SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          iconSize: 18,
+                          tooltip: 'Opciones y detalles',
+                          icon: const Icon(Icons.more_vert),
+                          onPressed: () => openMenu(context),
                         ),
                       ),
                   ],

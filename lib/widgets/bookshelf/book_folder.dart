@@ -16,9 +16,19 @@ class BookFolder extends ConsumerStatefulWidget {
   const BookFolder({
     super.key,
     required this.books,
+    this.isSelectionMode = false,
+    this.selectedBookIds = const <int>{},
+    this.onToggleBook,
+    this.onToggleFolder,
+    this.onEnterSelectionMode,
   });
 
   final List<Book> books;
+  final bool isSelectionMode;
+  final Set<int> selectedBookIds;
+  final ValueChanged<int>? onToggleBook;
+  final ValueChanged<List<Book>>? onToggleFolder;
+  final ValueChanged<int>? onEnterSelectionMode;
 
   @override
   ConsumerState<BookFolder> createState() => _BookFolderState();
@@ -92,7 +102,14 @@ class _BookFolderState extends ConsumerState<BookFolder> {
       onLeave: (data) => onLeaveBook(data),
       builder: (context, candidateData, rejectedData) {
         return scaleTransition(
-          BookItem(book: widget.books[0]),
+          BookItem(
+            book: widget.books[0],
+            isSelectionMode: widget.isSelectionMode,
+            isSelected: widget.selectedBookIds.contains(widget.books[0].id),
+            onToggleSelect: () => widget.onToggleBook?.call(widget.books[0].id),
+            onEnterSelectionMode: () =>
+                widget.onEnterSelectionMode?.call(widget.books[0].id),
+          ),
         );
       },
     );
@@ -168,13 +185,75 @@ class _BookFolderState extends ConsumerState<BookFolder> {
             folderPreview = buildStackedPreview();
         }
 
+        final allInFolderSelected = widget.books.isNotEmpty &&
+            widget.books.every((b) => widget.selectedBookIds.contains(b.id));
+        final anyInFolderSelected =
+            widget.books.any((b) => widget.selectedBookIds.contains(b.id));
+        final colorScheme = Theme.of(context).colorScheme;
+
         return scaleTransition(
           Column(
             children: [
               Expanded(
-                child: InkWell(
-                  onTap: () => openFolder(groupName),
-                  child: folderPreview,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    InkWell(
+                      onTap: () {
+                        if (widget.isSelectionMode) {
+                          widget.onToggleFolder?.call(widget.books);
+                        } else {
+                          openFolder(groupName);
+                        }
+                      },
+                      child: Container(
+                        decoration: allInFolderSelected
+                            ? BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: colorScheme.primary,
+                                  width: 3,
+                                ),
+                              )
+                            : null,
+                        child: folderPreview,
+                      ),
+                    ),
+                    if (widget.isSelectionMode)
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: allInFolderSelected || anyInFolderSelected
+                                ? colorScheme.primary
+                                : colorScheme.surface.withAlpha(210),
+                            border: Border.all(
+                              color: allInFolderSelected || anyInFolderSelected
+                                  ? colorScheme.primary
+                                  : colorScheme.outline,
+                              width: 2,
+                            ),
+                          ),
+                          child: allInFolderSelected
+                              ? Icon(
+                                  Icons.check,
+                                  size: 16,
+                                  color: colorScheme.onPrimary,
+                                )
+                              : anyInFolderSelected
+                                  ? Icon(
+                                      Icons.remove,
+                                      size: 16,
+                                      color: colorScheme.onPrimary,
+                                    )
+                                  : null,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               SizedBox(

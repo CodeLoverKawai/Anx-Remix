@@ -39,6 +39,7 @@ import 'package:anx_reader/service/translate/index.dart';
 import 'package:anx_reader/utils/get_current_language_code.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/widgets/reading_page/style_widget.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,6 +47,7 @@ part 'prefs_backup.dart';
 part 'prefs_tts.dart';
 part 'prefs_ai.dart';
 part 'prefs_vpn.dart';
+part 'prefs_safe.dart';
 
 const String prefsBackupVersionKey = '__prefsBackupVersion';
 const int prefsBackupSchemaVersion = 1;
@@ -55,6 +57,8 @@ const String _prefsBackupEntryValueKey = 'value';
 const Set<String> _prefsImportSkipKeys = {
   'iapPurchaseStatus',
   'iapLastCheckTime',
+  'safePinHash',
+  'safePinSalt',
 };
 
 class Prefs extends ChangeNotifier {

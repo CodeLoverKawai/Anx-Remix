@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/dao/book_note.dart';
 import 'package:anx_reader/models/book_note.dart';
@@ -19,14 +20,21 @@ class SearchRepository {
       return SearchResultData.empty;
     }
 
-    final books = await bookDao.searchBooks(query);
-    final notes = await bookNoteDao.searchBookNotesAdvanced(
+    final safeIds = Prefs().safeBookIds;
+    final rawBooks = await bookDao.searchBooks(query);
+    final books = safeIds.isEmpty
+        ? rawBooks
+        : rawBooks.where((b) => !safeIds.contains(b.id)).toList();
+    final rawNotes = await bookNoteDao.searchBookNotesAdvanced(
       keyword: query,
       bookId: bookId,
       from: from,
       to: to,
       limit: limit,
     );
+    final notes = safeIds.isEmpty
+        ? rawNotes
+        : rawNotes.where((n) => !safeIds.contains(n.bookId)).toList();
 
     if (notes.isEmpty) {
       return SearchResultData(

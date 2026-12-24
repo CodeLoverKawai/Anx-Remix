@@ -1,7 +1,10 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
+import 'package:anx_reader/dao/book_note.dart';
 import 'package:anx_reader/dao/reading_time.dart';
 import 'package:anx_reader/enums/hint_key.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
@@ -18,7 +21,10 @@ import 'package:anx_reader/utils/date/convert_seconds.dart';
 import 'package:anx_reader/utils/get_path/get_base_path.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/utils/color/hash_color.dart';
+import 'package:anx_reader/utils/share_file.dart';
+import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
+import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
 import 'package:anx_reader/widgets/common/async_skeleton_wrapper.dart';
 import 'package:anx_reader/widgets/common/container/filled_container.dart';
 import 'package:anx_reader/widgets/common/color_picker_sheet.dart';
@@ -29,6 +35,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 class BookDetail extends ConsumerStatefulWidget {
   const BookDetail({super.key, required this.book});
@@ -740,15 +747,87 @@ class _BookDetailState extends ConsumerState<BookDetail> {
         fontSize: 15,
         fontWeight: FontWeight.bold,
       );
+
+      String formatFileSize(int bytes) {
+        if (bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        final i = (math.log(bytes) / math.log(1024))
+            .floor()
+            .clamp(0, units.length - 1);
+        return '${(bytes / math.pow(1024, i)).toStringAsFixed(2)} ${units[i]}';
+      }
+
+      String fileFormat() {
+        final ext = p.extension(_book.filePath).replaceFirst('.', '').trim();
+        return ext.isEmpty ? 'N/A' : ext.toUpperCase();
+      }
+
+      String fileSizeLabel() {
+        try {
+          if (_book.fileFullPath.isEmpty) return 'N/A';
+          final f = File(_book.fileFullPath);
+          if (!f.existsSync()) return 'Solo en la nube';
+          return formatFileSize(f.lengthSync());
+        } catch (_) {
+          return 'N/A';
+        }
+      }
+
+      final isInSafe = Prefs().isBookInSafe(_book.id);
+
+      Widget metadataRow(IconData icon, String label, String value) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 8),
+              Text(
+                '$label: ',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Expanded(
+                child: Text(
+                  value,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
       return SingleChildScrollView(
         child: SizedBox(
             // height: 500,
             width: MediaQuery.of(context).size.width,
             child: FilledContainer(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  metadataRow(Icons.description_outlined, 'Formato', fileFormat()),
+                  metadataRow(Icons.storage_outlined, 'Tamaño', fileSizeLabel()),
+                  metadataRow(
+                    isInSafe ? Icons.lock : Icons.menu_book_outlined,
+                    'Ubicación',
+                    isInSafe ? 'Caja Fuerte' : 'Estantería principal',
+                  ),
+                  FutureBuilder<int>(
+                    future: bookNoteDao
+                        .selectBookNotesByBookId(_book.id)
+                        .then((notes) => notes.length),
+                    builder: (_, snapshot) {
+                      final countText =
+                          snapshot.hasData ? '${snapshot.data}' : '...';
+                      return metadataRow(
+                        Icons.sticky_note_2_outlined,
+                        'Notas y resaltados',
+                        countText,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 6),
                   Text(
                     '${L10n.of(context).bookDetailImportDate}${widget.book.createTime.toString().substring(0, 10)}',
                     style: textStyle,
@@ -757,6 +836,37 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                     '${L10n.of(context).bookDetailLastReadDate}${widget.book.updateTime.toString().substring(0, 10)}',
                     style: textStyle,
                   ),
+                  if (isEditing ||
+                      (_book.description != null &&
+                          _book.description!.trim().isNotEmpty)) ...[
+                    const Divider(),
+                    Text(
+                      'Descripción',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    if (isEditing)
+                      TextFormField(
+                        initialValue: _book.description ?? '',
+                        maxLines: 5,
+                        minLines: 2,
+                        decoration: const InputDecoration(
+                          hintText: 'Agrega una sinopsis o notas del libro...',
+                          border: OutlineInputBorder(),
+                        ),
+                        onChanged: (value) {
+                          widget.book.description = value;
+                          _book.description = value;
+                        },
+                      )
+                    else
+                      SelectableText(
+                        _book.description!.trim(),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                  ],
                   const Divider(),
                   SizedBox(
                     // height: 200,
@@ -765,6 +875,59 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                 ],
               ),
             )),
+      );
+    }
+
+    Widget buildQuickActions() {
+      final isInSafe = Prefs().isBookInSafe(_book.id);
+      return Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 4),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () => pushToReadingPage(ref, context, _book),
+              icon: const Icon(Icons.menu_book_rounded, size: 18),
+              label: const Text('Leer'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                if (isInSafe) {
+                  Prefs().removeBooksFromSafe([_book.id]);
+                  await ref.read(bookListProvider.notifier).refresh();
+                  if (mounted) setState(() {});
+                  AnxToast.show('Libro devuelto a la estantería');
+                } else {
+                  final ready = await ensureSafePinConfigured(context);
+                  if (!ready) return;
+                  Prefs().addBooksToSafe([_book.id]);
+                  await ref.read(bookListProvider.notifier).refresh();
+                  if (mounted) setState(() {});
+                  AnxToast.show('Libro movido a la Caja Fuerte');
+                }
+              },
+              icon: Icon(
+                isInSafe ? Icons.lock_open : Icons.lock_outline,
+                size: 18,
+              ),
+              label: Text(
+                isInSafe ? 'Sacar de Caja Fuerte' : 'Mover a Caja Fuerte',
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final ext = p.extension(_book.filePath).replaceFirst('.', '');
+                await shareFile(
+                  title: ext.isEmpty ? _book.title : '${_book.title}.$ext',
+                  filePath: _book.fileFullPath,
+                );
+              },
+              icon: const Icon(Icons.share_outlined, size: 18),
+              label: Text(L10n.of(context).shareFile),
+            ),
+          ],
+        ),
       );
     }
 
@@ -820,6 +983,7 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                                   children: [
                                     buildBookBaseDetail(
                                         constraints.maxWidth / 2 - 20),
+                                    buildQuickActions(),
                                     buildTagEditor(),
                                     buildEditButton(),
                                     const SizedBox(height: 5),
@@ -842,6 +1006,7 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                           return Column(
                             children: [
                               buildBookBaseDetail(constraints.maxWidth),
+                              buildQuickActions(),
                               buildTagEditor(),
                               buildEditButton(),
                               const SizedBox(height: 5),

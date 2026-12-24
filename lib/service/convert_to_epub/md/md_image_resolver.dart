@@ -184,11 +184,25 @@ class MarkdownImageResolver {
       try {
         clean = Uri.decodeFull(clean);
       } catch (_) {}
+      // Normalize Windows-style path separators from exported Markdown/ZIPs
+      clean = clean.replaceAll('\\', '/');
     }
 
     final candidates = <String>[];
     if (p.isAbsolute(clean)) {
       candidates.add(clean);
+      // Fallback for web-clipped Markdown that uses leading '/' relative to root
+      final stripped = clean.replaceFirst(RegExp(r'^/+'), '');
+      if (stripped.isNotEmpty) {
+        for (final dir in searchDirs) {
+          if (dir.isEmpty) continue;
+          for (final sub in _commonAttachmentDirs) {
+            candidates.add(
+              sub.isEmpty ? p.join(dir, stripped) : p.join(dir, sub, stripped),
+            );
+          }
+        }
+      }
     } else {
       for (final dir in searchDirs) {
         if (dir.isEmpty) continue;
