@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/base_dao.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
@@ -11,6 +12,22 @@ class ReadingTimeDao extends BaseDao {
   ReadingTimeDao();
 
   static const String table = 'tb_reading_time';
+
+  String? _safeExcludeClause() {
+    final safeIds = Prefs().safeBookIds;
+    if (safeIds.isEmpty) return null;
+    return 'book_id NOT IN (${safeIds.join(',')})';
+  }
+
+  String _whereWithSafe(String? existingWhere) {
+    final safeClause = _safeExcludeClause();
+    if (existingWhere != null && existingWhere.isNotEmpty) {
+      return safeClause == null
+          ? 'WHERE $existingWhere'
+          : 'WHERE ($existingWhere) AND $safeClause';
+    }
+    return safeClause == null ? '' : 'WHERE $safeClause';
+  }
 
   Future<void> insertReadingTime(
     ReadingTime readingTime, {
@@ -106,7 +123,7 @@ class ReadingTimeDao extends BaseDao {
 
   Future<int> selectTotalNumberOfBook() async {
     final result = await rawQuerySingle(
-      'SELECT COUNT(DISTINCT book_id) AS total_count FROM $table',
+      'SELECT COUNT(DISTINCT book_id) AS total_count FROM $table ${_whereWithSafe(null)}',
       mapper: (row) => row['total_count'] as int? ?? 0,
     );
     return result ?? 0;
@@ -122,7 +139,7 @@ class ReadingTimeDao extends BaseDao {
 
   Future<int> selectTotalNumberOfNotes() async {
     final result = await rawQuerySingle(
-      'SELECT COUNT(*) AS total_count FROM tb_notes',
+      'SELECT COUNT(*) AS total_count FROM tb_notes ${_whereWithSafe(null)}',
       mapper: (row) => row['total_count'] as int? ?? 0,
     );
     return result ?? 0;
@@ -241,6 +258,11 @@ class ReadingTimeDao extends BaseDao {
     if (bookId != null) {
       where.add('book_id = ?');
       whereArgs.add(bookId);
+    } else {
+      final safeClause = _safeExcludeClause();
+      if (safeClause != null) {
+        where.add(safeClause);
+      }
     }
 
     String? toDateTimeString(DateTime? date) => date?.toIso8601String();
@@ -275,7 +297,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT book_id, SUM(reading_time) AS total_sum 
       FROM $table 
-      WHERE DATE(date) >= DATE(?) 
+      ${_whereWithSafe('DATE(date) >= DATE(?)')} 
       GROUP BY book_id 
       ORDER BY total_sum DESC
       ''',
@@ -375,6 +397,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT book_id, date, reading_time 
       FROM $table 
+      ${_whereWithSafe(null)} 
       ORDER BY datetime(date) DESC, id DESC 
       LIMIT 1
       ''',
@@ -405,7 +428,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT book_id, SUM(reading_time) AS total_time 
       FROM $table 
-      ${where != null ? 'WHERE $where' : ''} 
+      ${_whereWithSafe(where)} 
       GROUP BY book_id 
       ORDER BY total_time DESC
       ''',
@@ -484,6 +507,56 @@ class ReadingTimeDao extends BaseDao {
       result[DateTime.parse(day)] = row['total_time'] as int? ?? 0;
     }
     return result;
+  }
+
+  /// Bunker-only reading time total (seconds).
+  Future<int> selectSafeTotalReadingTime() async {
+    final safeIds = Prefs().safeBookIds;
+    if (safeIds.isEmpty) return 0;
+    final result = await rawQuerySingle(
+      'SELECT SUM(reading_time) AS total_sum FROM $table WHERE book_id IN (${safeIds.join(',')})',
+      mapper: (row) => row['total_sum'] as int? ?? 0,
+    );
+    return result ?? 0;
+  }
+
+  /// Bunker-only distinct reading days.
+  Future<int> selectSafeTotalNumberOfDate() async {
+    final safeIds = Prefs().safeBookIds;
+    if (safeIds.isEmpty) return 0;
+    final result = await rawQuerySingle(
+      'SELECT COUNT(DISTINCT DATE(date)) AS total_count FROM $table WHERE book_id IN (${safeIds.join(',')})',
+      mapper: (row) => row['total_count'] as int? ?? 0,
+    );
+    return result ?? 0;
+  }
+
+  /// Bunker-only notes count.
+  Future<int> selectSafeTotalNumberOfNotes() async {
+    final safeIds = Prefs().safeBookIds;
+    if (safeIds.isEmpty) return 0;
+    final result = await rawQuerySingle(
+      'SELECT COUNT(*) AS total_count FROM tb_notes WHERE book_id IN (${safeIds.join(',')})',
+      mapper: (row) => row['total_count'] as int? ?? 0,
+    );
+    return result ?? 0;
+  }
+
+  /// Bunker-only per-book reading time breakdown.
+  Future<List<Map<Book, int>>> selectSafeBookReadingTimeOfAll() async {
+    final safeIds = Prefs().safeBookIds;
+    if (safeIds.isEmpty || AnxPlatform.isWeb) return const [];
+    final db = await database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT book_id, SUM(reading_time) AS total_time
+      FROM $table
+      WHERE book_id IN (${safeIds.join(',')})
+      GROUP BY book_id
+      ORDER BY total_time DESC
+      ''',
+    );
+    return _attachBooks(rows);
   }
 }
 

@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/dao/reading_time.dart';
 import 'package:anx_reader/dao/tag.dart';
@@ -74,10 +75,25 @@ final readingInsightsProvider =
     prefsProvider.select((p) => p.dailyReadingGoalMinutes),
   );
 
+  final safeIds = ref.watch(
+    prefsProvider.select((p) => p.safeBookIds),
+  );
+
   final records = await readingTimeDao.selectAllReadingTime();
-  final books = await bookDao.selectNotDeleteBooks();
+  final publicRecords = safeIds.isEmpty
+      ? records
+      : records.where((r) => !safeIds.contains(r.bookId)).toList();
+  final books = (await bookDao.selectNotDeleteBooks())
+      .where((b) => !safeIds.contains(b.id))
+      .toList();
   final tags = await tagDao.fetchAllTags();
-  final bookTagMap = await bookTagDao.bookIdToTagIds();
+  final rawBookTagMap = await bookTagDao.bookIdToTagIds();
+  final bookTagMap = safeIds.isEmpty
+      ? rawBookTagMap
+      : {
+          for (final entry in rawBookTagMap.entries)
+            if (!safeIds.contains(entry.key)) entry.key: entry.value,
+        };
 
   final now = DateTime.now();
   return ReadingInsightsData(
@@ -92,9 +108,9 @@ final readingInsightsProvider =
       today: now,
     ),
     habits: computeReadingHabits(records),
-    topAuthors: computeTopAuthors(records: records, books: books),
+    topAuthors: computeTopAuthors(records: publicRecords, books: books),
     topTags: computeTopTags(
-      records: records,
+      records: publicRecords,
       tags: tags,
       bookIdToTagIds: bookTagMap,
     ),

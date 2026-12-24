@@ -9,6 +9,7 @@ import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/page/book_detail.dart';
 import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/providers/book_list.dart';
+import 'package:anx_reader/providers/safe_refresh.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
 import 'package:anx_reader/providers/sync_status.dart';
 import 'package:anx_reader/service/convert_to_epub/md/convert_from_md.dart';
@@ -327,7 +328,7 @@ class BookBottomSheet extends ConsumerWidget {
     Future<void> handleToggleSafe(BuildContext context) async {
       if (isInSafe) {
         Prefs().removeBooksFromSafe([book.id]);
-        await ref.read(bookListProvider.notifier).refresh();
+        await refreshSafeDependentProviders(ref);
         onSafeStatusChanged?.call();
         if (context.mounted) Navigator.pop(context);
         AnxToast.show('Libro devuelto a la estantería');
@@ -335,10 +336,10 @@ class BookBottomSheet extends ConsumerWidget {
         final ready = await ensureSafePinConfigured(context);
         if (!ready) return;
         Prefs().addBooksToSafe([book.id]);
-        await ref.read(bookListProvider.notifier).refresh();
+        await refreshSafeDependentProviders(ref);
         onSafeStatusChanged?.call();
         if (context.mounted) Navigator.pop(context);
-        AnxToast.show('Libro movido a la Caja Fuerte');
+        AnxToast.show('Libro movido al Búnker');
       }
     }
 
@@ -354,7 +355,7 @@ class BookBottomSheet extends ConsumerWidget {
         },
       {
         "icon": isInSafe ? Icons.lock_open : Icons.lock_outline,
-        "text": isInSafe ? 'Sacar de Caja Fuerte' : 'Mover a Caja Fuerte',
+        "text": isInSafe ? 'Sacar del Búnker' : 'Mover al Búnker',
         "onTap": () => handleToggleSafe(context),
       },
       {

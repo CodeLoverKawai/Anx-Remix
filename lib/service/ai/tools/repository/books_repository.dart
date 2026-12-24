@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/models/book.dart';
 
@@ -47,6 +48,11 @@ class BooksRepository {
       books = await bookDao.selectBooks();
     } else {
       books = await bookDao.searchBooks(query);
+    }
+
+    final safeIds = Prefs().safeBookIds;
+    if (safeIds.isNotEmpty) {
+      books = books.where((book) => !safeIds.contains(book.id)).toList();
     }
 
     if (!includeDeleted) {

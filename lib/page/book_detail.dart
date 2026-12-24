@@ -15,6 +15,7 @@ import 'package:anx_reader/models/reading_time.dart';
 import 'package:anx_reader/models/tag.dart';
 import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/providers/book_list.dart';
+import 'package:anx_reader/providers/safe_refresh.dart';
 import 'package:anx_reader/providers/tags.dart';
 import 'package:anx_reader/service/book.dart';
 import 'package:anx_reader/utils/date/convert_seconds.dart';
@@ -811,7 +812,7 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                   metadataRow(
                     isInSafe ? Icons.lock : Icons.menu_book_outlined,
                     'Ubicación',
-                    isInSafe ? 'Caja Fuerte' : 'Estantería principal',
+                    isInSafe ? 'Búnker' : 'Estantería principal',
                   ),
                   FutureBuilder<int>(
                     future: bookNoteDao
@@ -895,16 +896,16 @@ class _BookDetailState extends ConsumerState<BookDetail> {
               onPressed: () async {
                 if (isInSafe) {
                   Prefs().removeBooksFromSafe([_book.id]);
-                  await ref.read(bookListProvider.notifier).refresh();
+                  await refreshSafeDependentProviders(ref);
                   if (mounted) setState(() {});
                   AnxToast.show('Libro devuelto a la estantería');
                 } else {
                   final ready = await ensureSafePinConfigured(context);
                   if (!ready) return;
                   Prefs().addBooksToSafe([_book.id]);
-                  await ref.read(bookListProvider.notifier).refresh();
+                  await refreshSafeDependentProviders(ref);
                   if (mounted) setState(() {});
-                  AnxToast.show('Libro movido a la Caja Fuerte');
+                  AnxToast.show('Libro movido al Búnker');
                 }
               },
               icon: Icon(
@@ -912,7 +913,7 @@ class _BookDetailState extends ConsumerState<BookDetail> {
                 size: 18,
               ),
               label: Text(
-                isInSafe ? 'Sacar de Caja Fuerte' : 'Mover a Caja Fuerte',
+                isInSafe ? 'Sacar del Búnker' : 'Mover al Búnker',
               ),
             ),
             OutlinedButton.icon(

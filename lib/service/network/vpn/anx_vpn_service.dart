@@ -41,12 +41,13 @@ class AnxVpnService {
     if (!isSupported) return;
     if (Prefs().vpnStarting) {
       Prefs().vpnStarting = false;
-      Prefs().vpnEnabled = false;
       statusNotifier.value = const VpnStatus(
         state: VpnConnectionState.error,
-        error: 'Previous VPN start crashed; auto-connect paused',
+        error: 'Previous VPN native start crashed; auto-connect paused',
       );
-      AnxLog.severe('AnxVpnService: detected crash during previous VPN start, disabling auto-connect');
+      AnxLog.severe(
+        'AnxVpnService: detected crash during previous native VPN start, pausing this auto-connect',
+      );
       return;
     }
     if (!Prefs().vpnEnabled || !Prefs().vpnAutoConnect) return;
@@ -94,17 +95,26 @@ class AnxVpnService {
     });
 
     AnxLog.info('AnxVpnService: starting embedded VPN ($prov, host=$host)');
+    int port;
     Prefs().vpnStarting = true;
-    final port = _bridge.start(config);
-    if (port <= 0) {
+    try {
+      port = _bridge.start(config);
+    } finally {
+      // Clear immediately once the native FFI call returns without crashing,
+      // so closing the app while Tailscale is still negotiating never marks
+      // the session as a crash or turns off vpnEnabled.
       Prefs().vpnStarting = false;
+    }
+    if (port <= 0) {
       statusNotifier.value = _bridge.getStatus();
       AnxLog.severe('AnxVpnService: start failed: ${statusNotifier.value.error}');
       return false;
     }
 
-    statusNotifier.value = _bridge.getStatus();
-    _startPolling();
+    refreshStatus();
+    if (statusNotifier.value.state == VpnConnectionState.connecting) {
+      _startPolling();
+    }
     return true;
   }
 

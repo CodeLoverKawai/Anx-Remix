@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/models/book.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -12,7 +13,10 @@ class ReadingCompletion extends _$ReadingCompletion {
   }
 
   Future<List<Book>> _fetch() async {
-    final books = await bookDao.selectNotDeleteBooks();
+    final safeIds = Prefs().safeBookIds;
+    final books = (await bookDao.selectNotDeleteBooks())
+        .where((b) => !safeIds.contains(b.id))
+        .toList();
     final filtered = books
         .where(
           (book) =>

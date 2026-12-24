@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.16.5-remix+10
+- Feat(bunker): Nuevo **Búnker** protegido con PIN local (SHA-256 con sal) que oculta libros, notas, resaltados, cita aleatoria, búsqueda y contexto de IA, conservando el tiempo global anónimo e incluyendo su propia pestaña de **Estadísticas exclusivas del Búnker**
+- Feat(bookshelf): Modo de **selección múltiple** en Estantería y Búnker para acciones en lote (mover al/del Búnker, mover o crear carpetas, asignar etiquetas y eliminar varios libros)
+- Feat(ui): Botón `⋮` visible en cada libro y acceso directo a **Detalles** sin abrir el lector, con vista enriquecida (botones rápidos Leer / Búnker / Compartir, formato, tamaño, ubicación, conteo de notas y descripción editable)
+- Feat(md,zip): Importación de archivos **Markdown (`.md`/`.markdown`) y paquetes `.zip`** (Markdown + imágenes locales, Obsidian `![[...]]`, Base64, rutas relativas/raíz/Windows y URLs remotas) convertidos a EPUB en todas las plataformas
+- Fix(vpn): Corregido el fallo que apagaba automáticamente la **VPN integrada (Tailscale)** al cerrar la app durante la negociación de red; la opción ahora se mantiene encendida de forma confiable
+- Feat(vpn): VPN integrada en espacio de usuario **Tailscale (`tsnet` v1.106.4)** para Linux y Android sin requerir VPN del sistema
+- Feat(linux): Lector de Linux migrado a **Chromium/CEF 149** renderizado en `Texture` de Flutter (con doble buffer thread-safe `GMutex`, menú contextual nativo, resaltados, notas, marcadores, `espeak-ng` TTS, diálogo nativo para guardar/compartir y lanzador `.desktop` corregido)
+- Feat(statistics): 4 nuevos paneles en Estadísticas (meta diaria, récords de lectura, hábitos por horario/día y top autores/etiquetas)
+- Feat(web,l10n): Persistencia de libros en `localStorage` para Web, traducción completa al español (100%), refactor de estado con Riverpod y suite automatizada de 93 pruebas unitarias
+
+- Feat(bunker): 新增本地 PIN（加盐 SHA-256）保护的 **Búnker（隐私保险箱）**，在书架、笔记、随机摘录、搜索和 AI 工具中隐藏私密书籍，同时保留全局阅读时长并在 Búnker 内提供专属统计页
+- Feat(bookshelf): 书架与 Búnker 新增**多选模式**，支持批量移入/移出 Búnker、批量移动或新建文件夹、批量打标签及批量删除
+- Feat(ui): 每本书卡片新增可见的 `⋮` 菜单按钮与直达**详情**入口，详情页新增快捷操作（阅读/Búnker/分享）、格式、文件大小、位置、笔记数量与可编辑简介
+- Feat(md,zip): 全平台支持导入 **Markdown（`.md`/`.markdown`）及 `.zip` 压缩包**，自动将本地、Obsidian `![[...]]`、Base64 及远程图片嵌入生成的 EPUB
+- Fix(vpn): 修复应用在 Tailscale 握手期间关闭导致内置 VPN 开关被自动关闭的问题
+- Feat(vpn): Linux 与 Android 内置用户态 **Tailscale（`tsnet` v1.106.4）** VPN，无需系统级 VPN 权限
+- Feat(linux): Linux 阅读器升级至 **Chromium/CEF 149** Flutter 纹理渲染（双缓冲 `GMutex` 防崩溃、原生浮动菜单/高亮/笔记/书签、内置 `espeak-ng` 朗读、原生保存分享及 `.desktop` 启动修复）
+- Feat(statistics): 统计仪表盘新增 4 个卡片（每日目标、阅读记录、阅读习惯与热门作者/标签）
+- Feat(web,l10n): Web 端支持 `localStorage` 持久化、完善西班牙语本地化（100%）、统一 Riverpod 状态管理并扩展至 93 项通过的单元测试
+
 ## 1.16.4-remix+9
 - Feat(md-zip): Support importing `.zip` archives containing Markdown (`.md`/`.markdown`) and linked/associated images into EPUB across all platforms (with Zip Slip protection, nested folder resolution, leading-slash/Windows path support, and `__MACOSX` filtering)
 - Feat(safe): Add PIN-protected Book Safe (Caja Fuerte) using local salted SHA-256 PIN hashing that hides protected books and their notes from the main bookshelf and global search

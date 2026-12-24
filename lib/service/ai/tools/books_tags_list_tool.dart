@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/service/ai/tools/base_tool.dart';
@@ -48,9 +49,13 @@ class BooksTagsListTool
             .toList() ??
         const [];
     final tagMap = await _tagRepository.fetchTagsForBooks(ids);
-    final books = ids.isEmpty
+    final safeIds = Prefs().safeBookIds;
+    final rawBooks = ids.isEmpty
         ? await bookDao.selectNotDeleteBooks()
         : await bookDao.selectBooksByIds(ids);
+    final books = safeIds.isEmpty
+        ? rawBooks
+        : rawBooks.where((b) => !safeIds.contains(b.id)).toList();
     final byId = {for (final b in books) b.id: b};
     return tagMap.entries
         .map((entry) {

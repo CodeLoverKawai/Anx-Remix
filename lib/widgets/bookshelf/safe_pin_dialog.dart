@@ -39,7 +39,7 @@ Future<bool> showSetupSafePinDialog(BuildContext context) async {
               children: [
                 Icon(Icons.lock_outline),
                 SizedBox(width: 8),
-                Expanded(child: Text('Configurar Caja Fuerte')),
+                Expanded(child: Text('Configurar Búnker')),
               ],
             ),
             content: Column(
@@ -47,7 +47,7 @@ Future<bool> showSetupSafePinDialog(BuildContext context) async {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Crea un PIN o contraseña local para proteger tus libros ocultos.',
+                  'Crea un PIN o contraseña local para proteger los libros en tu Búnker.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -127,7 +127,7 @@ Future<bool> showUnlockSafeDialog(BuildContext context) async {
               children: [
                 Icon(Icons.shield_outlined),
                 SizedBox(width: 8),
-                Expanded(child: Text('Desbloquear Caja Fuerte')),
+                Expanded(child: Text('Desbloquear Búnker')),
               ],
             ),
             content: TextField(

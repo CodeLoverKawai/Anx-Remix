@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/dao/reading_time.dart';
 import 'package:anx_reader/models/book.dart';
@@ -46,7 +47,10 @@ class LastReadBook extends _$LastReadBook {
     }
 
     if (book == null) {
-      final books = await bookDao.selectNotDeleteBooks();
+      final safeIds = Prefs().safeBookIds;
+      final books = (await bookDao.selectNotDeleteBooks())
+          .where((b) => !safeIds.contains(b.id))
+          .toList();
       if (books.isNotEmpty) {
         book = books.first;
       }

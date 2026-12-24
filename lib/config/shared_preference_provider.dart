@@ -59,6 +59,7 @@ const Set<String> _prefsImportSkipKeys = {
   'iapLastCheckTime',
   'safePinHash',
   'safePinSalt',
+  'vpnStarting',
 };
 
 class Prefs extends ChangeNotifier {

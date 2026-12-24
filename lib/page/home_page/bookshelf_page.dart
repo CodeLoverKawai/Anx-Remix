@@ -15,6 +15,7 @@ import 'package:anx_reader/models/tag.dart';
 import 'package:anx_reader/page/safe_page.dart';
 import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/providers/book_filters.dart';
+import 'package:anx_reader/providers/safe_refresh.dart';
 import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/providers/tags.dart';
 import 'package:anx_reader/providers/tb_groups.dart';
@@ -116,7 +117,7 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
       MaterialPageRoute(builder: (_) => const SafePage()),
     );
     if (mounted) {
-      await ref.read(bookListProvider.notifier).refresh();
+      await refreshSafeDependentProviders(ref);
     }
   }
 
@@ -126,9 +127,9 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
     if (!ready || !mounted) return;
     final count = _selectedBookIds.length;
     Prefs().addBooksToSafe(_selectedBookIds);
-    await ref.read(bookListProvider.notifier).refresh();
+    await refreshSafeDependentProviders(ref);
     _exitSelectionMode();
-    AnxToast.show('$count libro(s) movido(s) a la Caja Fuerte');
+    AnxToast.show('$count libro(s) movido(s) al Búnker');
   }
 
   Future<void> _moveSelectedToFolder(List<Book> allVisibleBooks) async {
@@ -915,7 +916,7 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
         const SyncButton(),
         IconButton(
           icon: const Icon(Icons.lock_outline),
-          tooltip: 'Caja Fuerte',
+          tooltip: 'Búnker',
           onPressed: _openSafe,
         ),
         IconButton(
@@ -1015,7 +1016,7 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
                             ? null
                             : _moveSelectedToSafe,
                         icon: const Icon(Icons.lock_outline),
-                        label: const Text('Caja Fuerte'),
+                        label: const Text('Búnker'),
                       ),
                       TextButton.icon(
                         onPressed: _selectedBookIds.isEmpty
