@@ -91,9 +91,15 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
     final version = versionMatch.group(1)!;
     final versionHeader = '## $version';
 
-    // Find the version section in the changelog
+    // Find the version section in the changelog (supports both "## 1.16.6" and "## 1.16.6-remix+11")
     final lines = fullChangelog.split('\n');
-    final startIndex = lines.indexWhere((line) => line.trim() == versionHeader);
+    final startIndex = lines.indexWhere((line) {
+      final trimmed = line.trim();
+      return trimmed == versionHeader ||
+          trimmed.startsWith('$versionHeader-') ||
+          trimmed.startsWith('$versionHeader+') ||
+          trimmed.startsWith('$versionHeader ');
+    });
 
     if (startIndex == -1) {
       AnxLog.warning('Version $version not found in changelog');

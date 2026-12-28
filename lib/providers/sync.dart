@@ -350,6 +350,7 @@ class Sync extends _$Sync {
     AnxLog.info('Sync: syncFiles');
     List<String> currentBooks = await bookDao.getCurrentBooks();
     List<String> currentCover = await bookDao.getCurrentCover();
+    final Set<String> bunkerLocalFiles = await bookDao.getBunkerLocalFiles();
 
     List<String> remoteBooksName = [];
     List<String> remoteCoversName = [];
@@ -375,8 +376,8 @@ class Sync extends _$Sync {
     }).toList();
     List<String> totalLocalFiles = [...localBooks, ...localCovers];
 
-    // Abort if totalCurrentFiles is empty
-    if (totalCurrentFiles.isEmpty) {
+    // Abort if totalCurrentFiles is empty (unless only local Bunker books exist)
+    if (totalCurrentFiles.isEmpty && bunkerLocalFiles.isEmpty) {
       await _showSyncAbortedDialog();
       return;
     }
@@ -399,16 +400,18 @@ class Sync extends _$Sync {
       }
     }
 
-    // Remove remote files not in database
+    // Remove remote files not in database (never remove files protected by Bunker)
     for (var file in totalRemoteFiles) {
-      if (!totalCurrentFiles.contains(file)) {
+      if (!totalCurrentFiles.contains(file) &&
+          !bunkerLocalFiles.contains(file)) {
         await client.remove('anx/data/$file');
       }
     }
 
-    // Remove local files not in database
+    // Remove local files not in database (never delete local Bunker files/covers!)
     for (var file in totalLocalFiles) {
-      if (!totalCurrentFiles.contains(file)) {
+      if (!totalCurrentFiles.contains(file) &&
+          !bunkerLocalFiles.contains(file)) {
         await io.File(getBasePath(file)).delete();
       }
     }

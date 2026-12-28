@@ -164,4 +164,46 @@ void main() {
     expect(await readingTimeDao.selectTotalNumberOfBook(), 2);
     expect(await readingTimeDao.selectSafeTotalReadingTime(), 0);
   });
+
+  test('getCurrentBooks excludes Bunker while getBunkerLocalFiles protects them from sync cleanup',
+      () async {
+    final now = DateTime.utc(2026, 12, 20, 10, 0);
+    await bookDao.save(Book(
+      id: -1,
+      title: 'Public',
+      coverPath: 'cover/public.png',
+      filePath: 'file/public.epub',
+      lastReadPosition: '',
+      readingPercentage: 0,
+      author: 'A',
+      isDeleted: false,
+      rating: 0,
+      createTime: now,
+      updateTime: now,
+    ));
+    final secretId = await bookDao.save(Book(
+      id: -1,
+      title: 'Secret',
+      coverPath: 'cover/secret.png',
+      filePath: 'file/secret.epub',
+      lastReadPosition: '',
+      readingPercentage: 0,
+      author: 'B',
+      isDeleted: false,
+      rating: 0,
+      createTime: now,
+      updateTime: now,
+    ));
+
+    Prefs().bunkerLocalOnly = true;
+    Prefs().addBooksToSafe([secretId]);
+
+    final syncBooks = await bookDao.getCurrentBooks();
+    final syncCovers = await bookDao.getCurrentCover();
+    final bunkerFiles = await bookDao.getBunkerLocalFiles();
+
+    expect(syncBooks, ['file/public.epub']);
+    expect(syncCovers, ['cover/public.png']);
+    expect(bunkerFiles, {'file/secret.epub', 'cover/secret.png'});
+  });
 }

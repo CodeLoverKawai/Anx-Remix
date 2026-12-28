@@ -49,6 +49,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   String _currentTab = 'bookshelf';
+  bool _showBunkerBubble = false;
 
   bool? _expanded;
 
@@ -202,10 +203,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
       setState(() {
         _currentTab = navBarItems[index]['identifier'];
+        _showBunkerBubble = false;
       });
     }
 
     Future<void> openBunker() async {
+      if (_showBunkerBubble) {
+        setState(() => _showBunkerBubble = false);
+      }
       final unlocked = await unlockBunker(context);
       if (!unlocked || !mounted) return;
       await Navigator.of(context).push(
@@ -216,43 +221,11 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
     }
 
-    Future<void> showStealthBunkerMenu(Offset? globalPosition) async {
+    void toggleBunkerBubble() {
       VibrationService.heavy();
-      final screenSize = MediaQuery.of(context).size;
-      final position = globalPosition != null
-          ? RelativeRect.fromLTRB(
-              globalPosition.dx,
-              globalPosition.dy,
-              screenSize.width - globalPosition.dx,
-              screenSize.height - globalPosition.dy,
-            )
-          : RelativeRect.fromLTRB(
-              24,
-              screenSize.height - 140,
-              screenSize.width - 200,
-              80,
-            );
-
-      final choice = await showMenu<String>(
-        context: context,
-        position: position,
-        items: const [
-          PopupMenuItem<String>(
-            value: 'bunker',
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.shield_outlined, size: 20),
-                SizedBox(width: 10),
-                Text('Abrir Búnker'),
-              ],
-            ),
-          ),
-        ],
-      );
-      if (choice == 'bunker' && mounted) {
-        await openBunker();
-      }
+      setState(() {
+        _showBunkerBubble = !_showBunkerBubble;
+      });
     }
 
     Widget buildNavIcon(Map<String, dynamic> item) {
@@ -262,11 +235,113 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onLongPressStart: (details) =>
-            showStealthBunkerMenu(details.globalPosition),
-        onSecondaryTapDown: (details) =>
-            showStealthBunkerMenu(details.globalPosition),
+        onLongPress: toggleBunkerBubble,
+        onSecondaryTap: toggleBunkerBubble,
         child: iconWidget,
+      );
+    }
+
+    Widget buildDesktopBunkerBubble() {
+      final colorScheme = Theme.of(context).colorScheme;
+      return AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: _showBunkerBubble
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
+                child: Material(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: openBunker,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.shield_outlined,
+                            size: 20,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Búnker',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
+      );
+    }
+
+    Widget buildMobileBunkerBubble() {
+      final colorScheme = Theme.of(context).colorScheme;
+      return AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: _showBunkerBubble
+            ? Padding(
+                padding: const EdgeInsets.only(left: 12, bottom: 6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
+                    child: Material(
+                      color: colorScheme.primaryContainer.withAlpha(220),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        side: BorderSide(
+                          color: colorScheme.outline.withAlpha(120),
+                          width: 0.6,
+                        ),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: openBunker,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.shield_outlined,
+                                size: 18,
+                                color: colorScheme.onPrimaryContainer,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Búnker',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onPrimaryContainer,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
       );
     }
 
@@ -303,28 +378,37 @@ class _HomePageState extends ConsumerState<HomePage> {
                     ),
                     radius: 20,
                     child: SafeArea(
-                      child: NavigationRail(
-                        leading: InkWell(
-                          onTap: () => openAboutDialog(),
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 2.0),
-                            child: Image.asset(
-                              width: 32,
-                              height: 32,
-                              'assets/icon/Anx-logo-tined.png',
-                              color: Theme.of(context).colorScheme.secondary,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.max,
+                        children: [
+                          Expanded(
+                            child: NavigationRail(
+                              leading: InkWell(
+                                onTap: () => openAboutDialog(),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 2.0),
+                                  child: Image.asset(
+                                    width: 32,
+                                    height: 32,
+                                    'assets/icon/Anx-logo-tined.png',
+                                    color:
+                                        Theme.of(context).colorScheme.secondary,
+                                  ),
+                                ),
+                              ),
+                              groupAlignment: 1,
+                              extended: false,
+                              selectedIndex: currentIndex,
+                              onDestinationSelected: (int index) =>
+                                  onBottomTap(index, true),
+                              destinations: railBarItems,
+                              labelType: NavigationRailLabelType.all,
+                              backgroundColor: Colors.transparent,
+                              // elevation: 0,
                             ),
                           ),
-                        ),
-                        groupAlignment: 1,
-                        extended: false,
-                        selectedIndex: currentIndex,
-                        onDestinationSelected: (int index) =>
-                            onBottomTap(index, true),
-                        destinations: railBarItems,
-                        labelType: NavigationRailLabelType.all,
-                        backgroundColor: Colors.transparent,
-                        // elevation: 0,
+                          buildDesktopBunkerBubble(),
+                        ],
                       ),
                     ),
                   ),
@@ -353,38 +437,45 @@ class _HomePageState extends ConsumerState<HomePage> {
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(500),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(32),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
-                  child: Container(
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainer
-                          .withAlpha(123),
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outline,
-                        width: 0.5,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  buildMobileBunkerBubble(),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(32),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
+                      child: Container(
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainer
+                              .withAlpha(123),
+                          borderRadius: BorderRadius.circular(32),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outline,
+                            width: 0.5,
+                          ),
+                        ),
+                        child: BottomNavigationBar(
+                          selectedFontSize: 12,
+                          enableFeedback: true,
+                          type: BottomNavigationBarType.fixed,
+                          landscapeLayout:
+                              BottomNavigationBarLandscapeLayout.linear,
+                          currentIndex: currentIndex,
+                          onTap: (int index) => onBottomTap(index, false),
+                          items: bottomBarItems,
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          // height: 64,
+                        ),
                       ),
                     ),
-                    child: BottomNavigationBar(
-                      selectedFontSize: 12,
-                      enableFeedback: true,
-                      type: BottomNavigationBarType.fixed,
-                      landscapeLayout:
-                          BottomNavigationBarLandscapeLayout.linear,
-                      currentIndex: currentIndex,
-                      onTap: (int index) => onBottomTap(index, false),
-                      items: bottomBarItems,
-                      backgroundColor: Colors.transparent,
-                      elevation: 0,
-                      // height: 64,
-                    ),
                   ),
-                ),
+                ],
               ),
             ),
           );

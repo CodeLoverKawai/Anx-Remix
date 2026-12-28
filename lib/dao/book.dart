@@ -134,6 +134,21 @@ class BookDao extends BaseDao {
         .toList(growable: false);
   }
 
+  /// Returns all local book and cover relative paths belonging to Bunker books
+  /// so `syncFiles()` never deletes them during local/remote orphan cleanup.
+  Future<Set<String>> getBunkerLocalFiles() async {
+    final safeIds = Prefs().safeBookIds;
+    if (safeIds.isEmpty) return const <String>{};
+    final books = await selectNotDeleteBooks();
+    final files = <String>{};
+    for (final book in books) {
+      if (!safeIds.contains(book.id)) continue;
+      if (book.filePath.isNotEmpty) files.add(book.filePath);
+      if (book.coverPath.isNotEmpty) files.add(book.coverPath);
+    }
+    return files;
+  }
+
   Future<List<Book>> selectAllBooks() {
     return selectBooks();
   }

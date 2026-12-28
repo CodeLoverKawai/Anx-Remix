@@ -616,6 +616,7 @@ Future<void> saveBook(
       lastReadPosition: provideBook?.lastReadPosition ?? '',
       readingPercentage: provideBook?.readingPercentage ?? 0,
       author: provideBook?.author ?? author,
+      description: provideBook?.description ?? description,
       isDeleted: false,
       rating: provideBook?.rating ?? 0.0,
       md5: md5,
