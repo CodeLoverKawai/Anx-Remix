@@ -106,6 +106,13 @@ extension PrefsBackup on Prefs {
       'calibreInfo',
       'gdriveInfo',
       'prefsLastChangedTime',
+      'safePinHash',
+      'safePinSalt',
+      'vpnStarting',
+      'ttsService',
+      'isSystemTts',
+      'onlineTtsService',
+      'ttsVoiceModel_system',
     };
     backup.removeWhere((key, value) => excludeKeys.contains(key));
     return backup;

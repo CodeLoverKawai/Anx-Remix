@@ -72,6 +72,35 @@ void main() {
     expect(Prefs().getOnlineTtsConfig('openai'), {'voice': 'alloy'});
   });
 
+  test('TTS sync keeps active engine and system voice local while syncing provider configs',
+      () async {
+    Prefs().ttsService = 'openai';
+    Prefs().setTtsVoiceModel('system', 'espeak-es');
+    Prefs().setTtsVoiceModel('openai', 'alloy');
+    await Prefs().saveOnlineTtsConfig('openai', {'apiKey': 'sk-test'});
+
+    final syncMap = await Prefs().buildPrefsBackupMapForSync();
+    expect(syncMap.containsKey('ttsService'), isFalse);
+    expect(syncMap.containsKey('ttsVoiceModel_system'), isFalse);
+    expect(syncMap.containsKey('onlineTtsConfig_openai'), isTrue);
+    expect(syncMap.containsKey('ttsVoiceModel_openai'), isTrue);
+
+    // Even if an older remote backup contains ttsService / system voice,
+    // applying it must NOT overwrite this device's local selection.
+    await Prefs().applyPrefsBackupMapForSync({
+      'ttsService': {'type': 'string', 'value': 'system'},
+      'ttsVoiceModel_system': {'type': 'string', 'value': 'android-voice'},
+      'onlineTtsConfig_azure': {
+        'type': 'string',
+        'value': '{"region":"eastus"}',
+      },
+    });
+
+    expect(Prefs().ttsService, 'openai');
+    expect(Prefs().getTtsVoiceModel('system'), 'espeak-es');
+    expect(Prefs().getOnlineTtsConfig('azure'), {'region': 'eastus'});
+  });
+
   test('PrefsAi persists selected service, config, cache limit, and font size',
       () {
     expect(Prefs().selectedAiService, 'openai');

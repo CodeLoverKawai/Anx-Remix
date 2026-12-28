@@ -60,6 +60,12 @@ const Set<String> _prefsImportSkipKeys = {
   'safePinHash',
   'safePinSalt',
   'vpnStarting',
+  // Keep selected TTS engine & OS-native system voice local per device,
+  // while still syncing per-provider TTS configs (onlineTtsConfig_*, etc.).
+  'ttsService',
+  'isSystemTts',
+  'onlineTtsService',
+  'ttsVoiceModel_system',
 };
 
 class Prefs extends ChangeNotifier {

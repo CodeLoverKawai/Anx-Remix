@@ -135,8 +135,10 @@ class DatabaseSyncManager {
       // Initialize FFI for desktop platforms
       Database? db;
       try {
-        // Platform-specific database opening
-        if (AnxPlatform.isWindows) {
+        // Platform-specific database opening (matches DBHelper.initDB)
+        if (AnxPlatform.isWindows ||
+            AnxPlatform.isLinux ||
+            AnxPlatform.isIOS) {
           sqfliteFfiInit();
           db = await databaseFactoryFfi.openDatabase(
             dbPath,
@@ -146,7 +148,7 @@ class DatabaseSyncManager {
             ),
           );
         } else {
-          // Android/iOS
+          // Android/macOS/OHOS
           db = await openDatabase(
             dbPath,
             readOnly: false,
