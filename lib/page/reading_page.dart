@@ -137,7 +137,9 @@ class ReadingPageState extends ConsumerState<ReadingPage>
 
   @override
   void dispose() {
-    if (!widget.isIncognito) {
+    final isLocalOnlyBunkerBook =
+        Prefs().bunkerLocalOnly && Prefs().isBookInSafe(_book.id);
+    if (!widget.isIncognito && !isLocalOnlyBunkerBook) {
       Sync().syncData(SyncDirection.upload, ref, trigger: SyncTrigger.auto);
     }
     _readTimeWatch.stop();

@@ -76,13 +76,14 @@ class DatabaseSyncManager {
       final backupPath = await _createBackup(localDbPath);
       AnxLog.info('DatabaseSync: Created backup at: $backupPath');
 
+      // Step 3.5: Merge local-only Bunker books into tempDbPath BEFORE atomic
+      // replacement so there are zero open-connection or WAL header conflicts.
+      if (Prefs().bunkerLocalOnly && Prefs().safeBookIds.isNotEmpty) {
+        await _preserveLocalBunkerBooks(backupPath, tempDbPath);
+      }
+
       // Step 4: Atomic replace database
       await _atomicReplaceDatabase(tempDbPath, localDbPath);
-
-      // Step 4.5: Preserve local-only Bunker books from the backup DB
-      if (Prefs().bunkerLocalOnly && Prefs().safeBookIds.isNotEmpty) {
-        await _preserveLocalBunkerBooks(backupPath, localDbPath);
-      }
 
       // Step 5: Validate replaced database
       final finalValidation = await _validateDatabase(localDbPath);
@@ -258,16 +259,17 @@ class DatabaseSyncManager {
   }
 
   /// Re-merges local-only Bunker books (and their notes & reading times) from
-  /// [backupPath] into [localDbPath] after a remote DB download, remapping IDs
+  /// [backupPath] into [targetDbPath] before atomic replacement, remapping IDs
   /// cleanly to avoid collisions and updating `Prefs().safeBookIds`.
   static Future<void> _preserveLocalBunkerBooks(
     String backupPath,
-    String localDbPath,
+    String targetDbPath,
   ) async {
     final oldSafeIds = Prefs().safeBookIds;
     if (oldSafeIds.isEmpty) return;
 
     Database? backupDb;
+    Database? targetDb;
     try {
       backupDb = await _openStandaloneDb(backupPath);
       final idList = oldSafeIds.join(',');
@@ -277,7 +279,7 @@ class DatabaseSyncManager {
       );
       if (oldBooks.isEmpty) return;
 
-      final targetDb = await DBHelper().database;
+      targetDb = await _openStandaloneDb(targetDbPath);
       final newSafeIds = <int>{};
 
       for (final bookRow in oldBooks) {
@@ -321,6 +323,7 @@ class DatabaseSyncManager {
     } catch (e) {
       AnxLog.warning('DatabaseSync: Failed to preserve local Bunker books: $e');
     } finally {
+      await targetDb?.close();
       await backupDb?.close();
     }
   }

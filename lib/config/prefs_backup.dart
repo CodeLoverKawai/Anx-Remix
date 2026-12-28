@@ -57,7 +57,9 @@ extension PrefsBackup on Prefs {
   Future<void> applyPrefsBackupMap(Map<String, dynamic> backup) async {
     for (final MapEntry<String, dynamic> entry in backup.entries) {
       final String key = entry.key;
-      if (key == prefsBackupVersionKey || _prefsImportSkipKeys.contains(key)) {
+      if (key == prefsBackupVersionKey ||
+          _prefsImportSkipKeys.contains(key) ||
+          (key == 'safeBookIds' && bunkerLocalOnly)) {
         continue;
       }
       final dynamic entryValue = entry.value;
@@ -108,7 +110,7 @@ extension PrefsBackup on Prefs {
       'prefsLastChangedTime',
       'safePinHash',
       'safePinSalt',
-      'safeBookIds',
+      if (bunkerLocalOnly) 'safeBookIds',
       'bunkerLocalOnly',
       'bunkerBiometricEnabled',
       'vpnStarting',

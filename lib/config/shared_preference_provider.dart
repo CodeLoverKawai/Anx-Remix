@@ -59,7 +59,6 @@ const Set<String> _prefsImportSkipKeys = {
   'iapLastCheckTime',
   'safePinHash',
   'safePinSalt',
-  'safeBookIds',
   'bunkerLocalOnly',
   'bunkerBiometricEnabled',
   'vpnStarting',

@@ -6,6 +6,8 @@ import 'package:anx_reader/enums/sync_direction.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/page/home_page/statistics_page.dart';
+import 'package:anx_reader/providers/book_list.dart';
+import 'package:anx_reader/providers/current_reading.dart';
 import 'package:anx_reader/providers/safe_refresh.dart';
 import 'package:anx_reader/providers/sync.dart';
 import 'package:anx_reader/service/book.dart';
@@ -86,10 +88,11 @@ class _SafePageState extends ConsumerState<SafePage>
     final allBooks = await bookDao.selectNotDeleteBooks();
     final safeIds = Prefs().safeBookIds;
     final filtered = allBooks.where((b) => safeIds.contains(b.id)).toList();
+    final sorted = ref.read(bookListProvider.notifier).sortBooks(filtered);
 
     if (!mounted) return;
     setState(() {
-      _safeBooks = filtered;
+      _safeBooks = sorted;
       _loading = false;
       _selectedBookIds.removeWhere((id) => !safeIds.contains(id));
       if (_selectedBookIds.isEmpty) {
@@ -440,6 +443,20 @@ class _SafePageState extends ConsumerState<SafePage>
 
   @override
   Widget build(BuildContext context) {
+    // Live-refresh Bunker books & Bunker stats whenever books change or
+    // the user finishes reading a book inside the Bunker.
+    ref.listen(bookListProvider, (_, __) {
+      _loadSafeBooks();
+    });
+    ref.listen(currentReadingProvider, (prev, next) {
+      if (prev?.isReading == true && !next.isReading) {
+        _loadSafeBooks();
+        if (_container != null) {
+          invalidateBunkerStatsProviders(_container!);
+        }
+      }
+    });
+
     final allSelected =
         _safeBooks.isNotEmpty && _selectedBookIds.length == _safeBooks.length;
 
