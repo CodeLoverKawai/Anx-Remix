@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
+import 'package:anx_reader/enums/sort_field.dart';
+import 'package:anx_reader/enums/sort_order.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
+import 'package:anx_reader/main.dart';
 import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/page/home_page/statistics_page.dart';
 import 'package:anx_reader/providers/book_list.dart';
@@ -18,6 +21,7 @@ import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
 import 'package:anx_reader/widgets/bookshelf/book_item.dart';
 import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
+import 'package:anx_reader/widgets/common/anx_segmented_button.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -43,6 +47,8 @@ class _SafePageState extends ConsumerState<SafePage>
   bool _biometricsSupported = false;
   bool _isSelectionMode = false;
   final Set<int> _selectedBookIds = {};
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -80,6 +86,7 @@ class _SafePageState extends ConsumerState<SafePage>
         invalidateBunkerStatsProviders(container);
       });
     }
+    _searchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -310,7 +317,20 @@ class _SafePageState extends ConsumerState<SafePage>
     }
   }
 
+  List<Book> get _visibleSafeBooks {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return _safeBooks;
+    return _safeBooks
+        .where(
+          (b) =>
+              b.title.toLowerCase().contains(q) ||
+              b.author.toLowerCase().contains(q),
+        )
+        .toList();
+  }
+
   Widget _buildBooksTab() {
+    final visibleBooks = _visibleSafeBooks;
     Widget content;
     if (_safeBooks.isEmpty) {
       content = Center(
@@ -360,32 +380,81 @@ class _SafePageState extends ConsumerState<SafePage>
         ),
       );
     } else {
-      content = LayoutBuilder(
-        builder: (context, constraints) {
-          final crossAxisCount =
-              (constraints.maxWidth ~/ Prefs().bookCoverWidth).clamp(2, 12);
-          return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 80),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: crossAxisCount,
-              childAspectRatio: 1 / 2.1,
-              mainAxisSpacing: 30,
-              crossAxisSpacing: 20,
+      content = Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Buscar en el Búnker (título o autor)...',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+                filled: true,
+                fillColor:
+                    Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(110),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+              onChanged: (value) {
+                setState(() => _searchQuery = value);
+              },
             ),
-            itemCount: _safeBooks.length,
-            itemBuilder: (context, index) {
-              final book = _safeBooks[index];
-              return BookItem(
-                book: book,
-                isSelectionMode: _isSelectionMode,
-                isSelected: _selectedBookIds.contains(book.id),
-                onToggleSelect: () => _toggleSelection(book.id),
-                onEnterSelectionMode: () => _enterSelectionMode(book.id),
-                onSafeStatusChanged: _loadSafeBooks,
-              );
-            },
-          );
-        },
+          ),
+          Expanded(
+            child: visibleBooks.isEmpty
+                ? Center(
+                    child: Text(
+                      'No se encontraron libros para "$_searchQuery"',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Theme.of(context).hintColor,
+                          ),
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final crossAxisCount =
+                          (constraints.maxWidth ~/ Prefs().bookCoverWidth)
+                              .clamp(2, 12);
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 80),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: crossAxisCount,
+                          childAspectRatio: 1 / 2.1,
+                          mainAxisSpacing: 30,
+                          crossAxisSpacing: 20,
+                        ),
+                        itemCount: visibleBooks.length,
+                        itemBuilder: (context, index) {
+                          final book = visibleBooks[index];
+                          return BookItem(
+                            book: book,
+                            isSelectionMode: _isSelectionMode,
+                            isSelected: _selectedBookIds.contains(book.id),
+                            onToggleSelect: () => _toggleSelection(book.id),
+                            onEnterSelectionMode: () =>
+                                _enterSelectionMode(book.id),
+                            onSafeStatusChanged: _loadSafeBooks,
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
       );
     }
 
@@ -447,6 +516,9 @@ class _SafePageState extends ConsumerState<SafePage>
     // the user finishes reading a book inside the Bunker.
     ref.listen(bookListProvider, (_, __) {
       _loadSafeBooks();
+      if (_container != null) {
+        invalidateBunkerStatsProviders(_container!);
+      }
     });
     ref.listen(currentReadingProvider, (prev, next) {
       if (prev?.isReading == true && !next.isReading) {
@@ -509,6 +581,72 @@ class _SafePageState extends ConsumerState<SafePage>
                 ],
               ),
               actions: [
+                if (_safeBooks.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.sort),
+                    tooltip: L10n.of(context).bookshelfSort,
+                    onPressed: () {
+                      showMenu(
+                        context: context,
+                        position: RelativeRect.fromLTRB(
+                          MediaQuery.of(context).size.width,
+                          MediaQuery.of(context).padding.top + kToolbarHeight,
+                          0.0,
+                          0.0,
+                        ),
+                        items: [
+                          for (var sortField in SortFieldEnum.values)
+                            PopupMenuItem(
+                              child: Text(
+                                sortField.getL10n(context),
+                                style: TextStyle(
+                                  color: sortField == Prefs().sortField
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context).colorScheme.onSurface,
+                                ),
+                              ),
+                              onTap: () {
+                                Prefs().sortField = sortField;
+                                _loadSafeBooks();
+                                ref.read(bookListProvider.notifier).refresh();
+                              },
+                            ),
+                          PopupMenuItem(
+                            enabled: false,
+                            child: StatefulBuilder(builder: (_, setMenuState) {
+                              return Row(
+                                children: [
+                                  Expanded(
+                                    child: AnxSegmentedButton<SortOrderEnum>(
+                                      onSelectionChanged: (value) {
+                                        Prefs().sortOrder = value.first;
+                                        _loadSafeBooks();
+                                        ref
+                                            .read(bookListProvider.notifier)
+                                            .refresh();
+                                        setMenuState(() {});
+                                      },
+                                      segments: SortOrderEnum.values
+                                          .map(
+                                            (e) => SegmentButtonItem(
+                                              value: e,
+                                              label: e.getL10n(
+                                                navigatorKey.currentContext!,
+                                              ),
+                                            ),
+                                          )
+                                          .toList(),
+                                      selected: {Prefs().sortOrder},
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 if (_safeBooks.isNotEmpty)
                   IconButton(
                     icon: const Icon(Icons.checklist_rounded),

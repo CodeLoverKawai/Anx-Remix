@@ -1004,6 +1004,13 @@ class EpubPlayerState extends ConsumerState<EpubPlayer>
     }
     if (mounted) {
       ref.read(bookListProvider.notifier).refresh();
+    } else {
+      final rootCtx = navigatorKey.currentContext;
+      if (rootCtx != null && rootCtx.mounted) {
+        ProviderScope.containerOf(rootCtx, listen: false)
+            .read(bookListProvider.notifier)
+            .refresh();
+      }
     }
   }
 
