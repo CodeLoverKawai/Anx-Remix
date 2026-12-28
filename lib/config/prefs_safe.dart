@@ -87,4 +87,35 @@ extension PrefsSafe on Prefs {
     prefs.remove(_safePinSaltKey);
     notifyListeners();
   }
+
+  /// When `true` (default), Bunker books, notes, reading sessions, files, and
+  /// covers remain strictly local to this device and are stripped from remote
+  /// DB/file sync while preserved across remote DB downloads.
+  bool get bunkerLocalOnly {
+    try {
+      return prefs.getBool('bunkerLocalOnly') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  set bunkerLocalOnly(bool value) {
+    prefs.setBool('bunkerLocalOnly', value);
+    notifyListeners();
+  }
+
+  /// Whether biometric unlock (fingerprint/face on Android/iOS) is enabled
+  /// for the Bunker on this device.
+  bool get bunkerBiometricEnabled {
+    try {
+      return prefs.getBool('bunkerBiometricEnabled') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  set bunkerBiometricEnabled(bool value) {
+    prefs.setBool('bunkerBiometricEnabled', value);
+    notifyListeners();
+  }
 }

@@ -1,6 +1,55 @@
 import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
+
+final LocalAuthentication _localAuth = LocalAuthentication();
+
+/// Returns `true` if this device supports biometric authentication
+/// (Android/iOS with enrolled biometrics or device credentials).
+Future<bool> canUseBunkerBiometrics() async {
+  if (!AnxPlatform.isAndroid && !AnxPlatform.isIOS) return false;
+  try {
+    final canCheck = await _localAuth.canCheckBiometrics;
+    final isSupported = await _localAuth.isDeviceSupported();
+    return canCheck || isSupported;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Attempts biometric authentication for the Bunker.
+Future<bool> authenticateBunkerWithBiometrics() async {
+  if (!await canUseBunkerBiometrics()) return false;
+  try {
+    return await _localAuth.authenticate(
+      localizedReason: 'Autentícate para abrir el Búnker',
+      options: const AuthenticationOptions(
+        stickyAuth: true,
+        biometricOnly: false,
+      ),
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Unified Bunker entry flow:
+/// - If no PIN is configured yet, prompts to create one.
+/// - If biometrics are enabled on this device, tries biometrics first and
+///   falls back to the PIN dialog if cancelled/failed.
+Future<bool> unlockBunker(BuildContext context) async {
+  if (!Prefs().hasSafePin) {
+    return showSetupSafePinDialog(context);
+  }
+  if (Prefs().bunkerBiometricEnabled) {
+    final bioOk = await authenticateBunkerWithBiometrics();
+    if (bioOk) return true;
+    if (!context.mounted) return false;
+  }
+  return showUnlockSafeDialog(context);
+}
 
 /// Prompts the user to create and confirm a local PIN/password for the Safe.
 /// Returns `true` if a PIN was saved, `false` if cancelled.

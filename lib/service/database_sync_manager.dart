@@ -1,5 +1,6 @@
 import 'dart:io' as io;
 import 'package:anx_reader/utils/platform_utils.dart';
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/database.dart';
 import 'package:anx_reader/service/sync/sync_client_base.dart';
 import 'package:anx_reader/utils/get_path/get_cache_dir.dart';
@@ -77,6 +78,11 @@ class DatabaseSyncManager {
 
       // Step 4: Atomic replace database
       await _atomicReplaceDatabase(tempDbPath, localDbPath);
+
+      // Step 4.5: Preserve local-only Bunker books from the backup DB
+      if (Prefs().bunkerLocalOnly && Prefs().safeBookIds.isNotEmpty) {
+        await _preserveLocalBunkerBooks(backupPath, localDbPath);
+      }
 
       // Step 5: Validate replaced database
       final finalValidation = await _validateDatabase(localDbPath);
@@ -233,6 +239,90 @@ class DatabaseSyncManager {
 
     // Re-initialize database
     await DBHelper().initDB();
+  }
+
+  /// Opens a standalone SQLite file using the platform-appropriate factory.
+  static Future<Database> _openStandaloneDb(String dbPath) async {
+    if (AnxPlatform.isWindows || AnxPlatform.isLinux || AnxPlatform.isIOS) {
+      sqfliteFfiInit();
+      return databaseFactoryFfi.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(readOnly: false, singleInstance: false),
+      );
+    }
+    return openDatabase(
+      dbPath,
+      readOnly: false,
+      singleInstance: false,
+    );
+  }
+
+  /// Re-merges local-only Bunker books (and their notes & reading times) from
+  /// [backupPath] into [localDbPath] after a remote DB download, remapping IDs
+  /// cleanly to avoid collisions and updating `Prefs().safeBookIds`.
+  static Future<void> _preserveLocalBunkerBooks(
+    String backupPath,
+    String localDbPath,
+  ) async {
+    final oldSafeIds = Prefs().safeBookIds;
+    if (oldSafeIds.isEmpty) return;
+
+    Database? backupDb;
+    try {
+      backupDb = await _openStandaloneDb(backupPath);
+      final idList = oldSafeIds.join(',');
+      final oldBooks = await backupDb.query(
+        'tb_books',
+        where: 'id IN ($idList) AND is_deleted = 0',
+      );
+      if (oldBooks.isEmpty) return;
+
+      final targetDb = await DBHelper().database;
+      final newSafeIds = <int>{};
+
+      for (final bookRow in oldBooks) {
+        final oldId = bookRow['id'] as int;
+        final bookInsert = Map<String, Object?>.from(bookRow)..remove('id');
+        // Keep local Bunker books in root group (0) to avoid dangling group_ids
+        bookInsert['group_id'] = 0;
+
+        final newId = await targetDb.insert('tb_books', bookInsert);
+        newSafeIds.add(newId);
+
+        final notes = await backupDb.query(
+          'tb_notes',
+          where: 'book_id = ?',
+          whereArgs: [oldId],
+        );
+        for (final noteRow in notes) {
+          final noteInsert = Map<String, Object?>.from(noteRow)
+            ..remove('id')
+            ..['book_id'] = newId;
+          await targetDb.insert('tb_notes', noteInsert);
+        }
+
+        final times = await backupDb.query(
+          'tb_reading_time',
+          where: 'book_id = ?',
+          whereArgs: [oldId],
+        );
+        for (final timeRow in times) {
+          final timeInsert = Map<String, Object?>.from(timeRow)
+            ..remove('id')
+            ..['book_id'] = newId;
+          await targetDb.insert('tb_reading_time', timeInsert);
+        }
+      }
+
+      Prefs().safeBookIds = newSafeIds;
+      AnxLog.info(
+        'DatabaseSync: Preserved ${newSafeIds.length} local-only Bunker book(s) across remote DB sync',
+      );
+    } catch (e) {
+      AnxLog.warning('DatabaseSync: Failed to preserve local Bunker books: $e');
+    } finally {
+      await backupDb?.close();
+    }
   }
 
   /// Recover database from backup

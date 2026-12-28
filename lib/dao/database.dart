@@ -251,6 +251,12 @@ class DBHelper {
 
       AnxLog.info('Database: Created snapshot at $snapshotPath');
 
+      // Strip local-only Bunker books, notes, reading times, and tag relations
+      // from the upload snapshot so private Bunker data never leaves this device.
+      if (Prefs().bunkerLocalOnly && Prefs().safeBookIds.isNotEmpty) {
+        await _stripBunkerRowsFromSnapshot(snapshotPath, Prefs().safeBookIds);
+      }
+
       // Ensure the snapshot has a clean header (Legacy mode)
       // This guarantees the uploaded file is compatible with all platforms
       await fixDatabaseHeader(snapshotPath);
@@ -259,6 +265,43 @@ class DBHelper {
     } catch (e) {
       AnxLog.severe('Database: Failed to create snapshot: $e');
       rethrow;
+    }
+  }
+
+  static Future<void> _stripBunkerRowsFromSnapshot(
+    String snapshotPath,
+    Set<int> safeIds,
+  ) async {
+    if (safeIds.isEmpty) return;
+    final idList = safeIds.join(',');
+    Database? snapDb;
+    try {
+      if (AnxPlatform.isWindows || AnxPlatform.isLinux || AnxPlatform.isIOS) {
+        sqfliteFfiInit();
+        snapDb = await databaseFactoryFfi.openDatabase(
+          snapshotPath,
+          options: OpenDatabaseOptions(readOnly: false, singleInstance: false),
+        );
+      } else {
+        snapDb = await openDatabase(
+          snapshotPath,
+          readOnly: false,
+          singleInstance: false,
+        );
+      }
+      await snapDb.delete('tb_notes', where: 'book_id IN ($idList)');
+      await snapDb.delete('tb_reading_time', where: 'book_id IN ($idList)');
+      try {
+        await snapDb.delete('tb_book_tags', where: 'book_id IN ($idList)');
+      } catch (_) {}
+      await snapDb.delete('tb_books', where: 'id IN ($idList)');
+      AnxLog.info(
+        'Database: Stripped ${safeIds.length} local-only Bunker book(s) from upload snapshot',
+      );
+    } catch (e) {
+      AnxLog.warning('Database: Failed to strip Bunker rows from snapshot: $e');
+    } finally {
+      await snapDb?.close();
     }
   }
 

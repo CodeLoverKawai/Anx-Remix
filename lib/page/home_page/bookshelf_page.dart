@@ -12,7 +12,6 @@ import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/main.dart';
 import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/models/tag.dart';
-import 'package:anx_reader/page/safe_page.dart';
 import 'package:anx_reader/providers/book_list.dart';
 import 'package:anx_reader/providers/book_filters.dart';
 import 'package:anx_reader/providers/safe_refresh.dart';
@@ -106,19 +105,6 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
         _selectedBookIds.addAll(ids);
       }
     });
-  }
-
-  Future<void> _openSafe() async {
-    final bool unlocked = Prefs().hasSafePin
-        ? await showUnlockSafeDialog(context)
-        : await showSetupSafePinDialog(context);
-    if (!unlocked || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SafePage()),
-    );
-    if (mounted) {
-      await refreshSafeDependentProviders(ref);
-    }
   }
 
   Future<void> _moveSelectedToSafe() async {
@@ -914,11 +900,6 @@ class BookshelfPageState extends ConsumerState<BookshelfPage>
           )),
       actions: [
         const SyncButton(),
-        IconButton(
-          icon: const Icon(Icons.lock_outline),
-          tooltip: 'Búnker',
-          onPressed: _openSafe,
-        ),
         IconButton(
           icon: const Icon(Icons.checklist_rounded),
           tooltip: 'Seleccionar varios',

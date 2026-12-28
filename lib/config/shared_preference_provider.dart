@@ -59,6 +59,9 @@ const Set<String> _prefsImportSkipKeys = {
   'iapLastCheckTime',
   'safePinHash',
   'safePinSalt',
+  'safeBookIds',
+  'bunkerLocalOnly',
+  'bunkerBiometricEnabled',
   'vpnStarting',
   // Keep selected TTS engine & OS-native system voice local per device,
   // while still syncing per-provider TTS configs (onlineTtsConfig_*, etc.).

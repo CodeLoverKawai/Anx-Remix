@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
@@ -6,12 +8,20 @@ import 'package:anx_reader/models/book.dart';
 import 'package:anx_reader/page/home_page/statistics_page.dart';
 import 'package:anx_reader/providers/safe_refresh.dart';
 import 'package:anx_reader/providers/sync.dart';
+import 'package:anx_reader/service/book.dart';
+import 'package:anx_reader/service/convert_to_epub/md/md_image_resolver.dart';
+import 'package:anx_reader/utils/get_path/get_temp_dir.dart';
+import 'package:anx_reader/utils/platform_utils.dart';
 import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
 import 'package:anx_reader/widgets/bookshelf/book_item.dart';
 import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:icons_plus/icons_plus.dart';
+import 'package:path/path.dart' as p;
 
 class SafePage extends ConsumerStatefulWidget {
   const SafePage({super.key});
@@ -27,6 +37,8 @@ class _SafePageState extends ConsumerState<SafePage>
   ProviderContainer? _container;
   List<Book> _safeBooks = [];
   bool _loading = true;
+  bool _dragging = false;
+  bool _biometricsSupported = false;
   bool _isSelectionMode = false;
   final Set<int> _selectedBookIds = {};
 
@@ -40,6 +52,15 @@ class _SafePageState extends ConsumerState<SafePage>
       }
     });
     _loadSafeBooks();
+    _checkBiometrics();
+  }
+
+  Future<void> _checkBiometrics() async {
+    final supported = await canUseBunkerBiometrics();
+    if (!mounted) return;
+    setState(() {
+      _biometricsSupported = supported;
+    });
   }
 
   @override
@@ -75,6 +96,58 @@ class _SafePageState extends ConsumerState<SafePage>
         _isSelectionMode = false;
       }
     });
+  }
+
+  Future<File> _copyToTempFile({
+    required String sourcePath,
+    required String fileName,
+  }) async {
+    final tempDir = await getAnxTempDir();
+    final targetPath = p.join(tempDir.path, fileName);
+    final targetFile = File(targetPath);
+    if (await targetFile.exists()) {
+      await targetFile.delete();
+    }
+    final copied = await File(sourcePath).copy(targetPath);
+    final ext = p.extension(fileName).toLowerCase();
+    if (ext == '.md' || ext == '.markdown') {
+      registerMarkdownSourceDir(copied.path, p.dirname(sourcePath));
+    }
+    return copied;
+  }
+
+  Future<void> _importBooksDirectlyToBunker() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.any,
+      allowMultiple: true,
+    );
+    if (result == null) return;
+
+    final files = result.files;
+    List<File> fileList;
+    if (!AnxPlatform.isAndroid) {
+      fileList = await Future.wait(
+        files.map(
+          (f) => _copyToTempFile(sourcePath: f.path!, fileName: f.name),
+        ),
+      );
+    } else {
+      fileList = files.map((f) => File(f.path!)).toList();
+    }
+
+    if (!mounted) return;
+    importBookList(
+      fileList,
+      context,
+      ref,
+      importToBunker: true,
+      onImportFinished: () {
+        if (mounted) {
+          _loadSafeBooks();
+          refreshSafeDependentProviders(ref);
+        }
+      },
+    );
   }
 
   void _toggleSelection(int bookId) {
@@ -151,7 +224,7 @@ class _SafePageState extends ConsumerState<SafePage>
     }
     Prefs().removeBooksFromSafe(_selectedBookIds);
     await refreshSafeDependentProviders(ref);
-    if (Prefs().webdavStatus) {
+    if (Prefs().webdavStatus && !Prefs().bunkerLocalOnly) {
       ref.read(syncProvider.notifier).syncData(SyncDirection.upload, ref);
     }
     _exitSelectionMode();
@@ -159,7 +232,7 @@ class _SafePageState extends ConsumerState<SafePage>
     AnxToast.show('$count libro(s) eliminado(s)');
   }
 
-  Future<void> _showAddBooksDialog() async {
+  Future<void> _showMoveFromBookshelfDialog() async {
     final allBooks = await bookDao.selectNotDeleteBooks();
     final safeIds = Prefs().safeBookIds;
     final candidates = allBooks.where((b) => !safeIds.contains(b.id)).toList();
@@ -175,7 +248,7 @@ class _SafePageState extends ConsumerState<SafePage>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Agregar libros al Búnker'),
+          title: const Text('Mover desde la estantería'),
           content: SizedBox(
             width: 420,
             height: 380,
@@ -235,15 +308,16 @@ class _SafePageState extends ConsumerState<SafePage>
   }
 
   Widget _buildBooksTab() {
+    Widget content;
     if (_safeBooks.isEmpty) {
-      return Center(
+      content = Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.lock_outline,
+                Icons.shield_outlined,
                 size: 64,
                 color: Theme.of(context).colorScheme.outline,
               ),
@@ -254,50 +328,113 @@ class _SafePageState extends ConsumerState<SafePage>
               ),
               const SizedBox(height: 8),
               Text(
-                'Los libros que guardes aquí se ocultan de la estantería principal, búsqueda, notas y listas de libros.',
+                'Los libros aquí son privados de este dispositivo y se ocultan de la estantería pública, búsqueda, notas y sync.',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).hintColor,
                     ),
               ),
               const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _showAddBooksDialog,
-                icon: const Icon(Icons.add),
-                label: const Text('Agregar libros'),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _importBooksDirectlyToBunker,
+                    icon: const Icon(Icons.file_upload_outlined),
+                    label: const Text('Importar archivos'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _showMoveFromBookshelfDialog,
+                    icon: const Icon(Icons.drive_file_move_outlined),
+                    label: const Text('Mover de estantería'),
+                  ),
+                ],
               ),
             ],
           ),
         ),
       );
+    } else {
+      content = LayoutBuilder(
+        builder: (context, constraints) {
+          final crossAxisCount =
+              (constraints.maxWidth ~/ Prefs().bookCoverWidth).clamp(2, 12);
+          return GridView.builder(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 80),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: crossAxisCount,
+              childAspectRatio: 1 / 2.1,
+              mainAxisSpacing: 30,
+              crossAxisSpacing: 20,
+            ),
+            itemCount: _safeBooks.length,
+            itemBuilder: (context, index) {
+              final book = _safeBooks[index];
+              return BookItem(
+                book: book,
+                isSelectionMode: _isSelectionMode,
+                isSelected: _selectedBookIds.contains(book.id),
+                onToggleSelect: () => _toggleSelection(book.id),
+                onEnterSelectionMode: () => _enterSelectionMode(book.id),
+                onSafeStatusChanged: _loadSafeBooks,
+              );
+            },
+          );
+        },
+      );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final crossAxisCount =
-            (constraints.maxWidth ~/ Prefs().bookCoverWidth).clamp(2, 12);
-        return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 80),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            childAspectRatio: 1 / 2.1,
-            mainAxisSpacing: 30,
-            crossAxisSpacing: 20,
-          ),
-          itemCount: _safeBooks.length,
-          itemBuilder: (context, index) {
-            final book = _safeBooks[index];
-            return BookItem(
-              book: book,
-              isSelectionMode: _isSelectionMode,
-              isSelected: _selectedBookIds.contains(book.id),
-              onToggleSelect: () => _toggleSelection(book.id),
-              onEnterSelectionMode: () => _enterSelectionMode(book.id),
-              onSafeStatusChanged: _loadSafeBooks,
-            );
+    return DropTarget(
+      onDragEntered: (_) => setState(() => _dragging = true),
+      onDragExited: (_) => setState(() => _dragging = false),
+      onDragDone: (detail) async {
+        final files = <File>[];
+        for (final f in detail.files) {
+          files.add(await _copyToTempFile(sourcePath: f.path, fileName: f.name));
+        }
+        if (!mounted) return;
+        setState(() => _dragging = false);
+        importBookList(
+          files,
+          context,
+          ref,
+          importToBunker: true,
+          onImportFinished: () {
+            if (mounted) {
+              _loadSafeBooks();
+              refreshSafeDependentProviders(ref);
+            }
           },
         );
       },
+      child: Stack(
+        children: [
+          content,
+          if (_dragging)
+            Container(
+              color: Theme.of(context).colorScheme.surface.withAlpha(110),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      EvaIcons.arrowhead_down_outline,
+                      size: 48,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Soltar para importar al Búnker',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -349,7 +486,9 @@ class _SafePageState extends ConsumerState<SafePage>
                 controller: _tabController,
                 tabs: const [
                   Tab(icon: Icon(Icons.menu_book_outlined), text: 'Libros'),
-                  Tab(icon: Icon(Icons.bar_chart_rounded), text: 'Estadísticas'),
+                  Tab(
+                      icon: Icon(Icons.bar_chart_rounded),
+                      text: 'Estadísticas'),
                 ],
               ),
               actions: [
@@ -362,14 +501,67 @@ class _SafePageState extends ConsumerState<SafePage>
                       _enterSelectionMode();
                     },
                   ),
-                IconButton(
+                PopupMenuButton<String>(
                   icon: const Icon(Icons.add),
                   tooltip: 'Agregar libros al Búnker',
-                  onPressed: _showAddBooksDialog,
+                  onSelected: (value) {
+                    if (value == 'import_files') {
+                      _importBooksDirectlyToBunker();
+                    } else if (value == 'move_existing') {
+                      _showMoveFromBookshelfDialog();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'import_files',
+                      child: Row(
+                        children: [
+                          Icon(Icons.file_upload_outlined),
+                          SizedBox(width: 8),
+                          Text('Importar archivos al Búnker'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'move_existing',
+                      child: Row(
+                        children: [
+                          Icon(Icons.drive_file_move_outlined),
+                          SizedBox(width: 8),
+                          Text('Mover desde la estantería'),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 PopupMenuButton<String>(
                   onSelected: (value) async {
-                    if (value == 'change_pin') {
+                    if (value == 'toggle_local_only') {
+                      final next = !Prefs().bunkerLocalOnly;
+                      Prefs().bunkerLocalOnly = next;
+                      setState(() {});
+                      AnxToast.show(
+                        next
+                            ? 'Búnker 100% local (no se sube al sync)'
+                            : 'Búnker incluido en sincronización',
+                      );
+                    } else if (value == 'toggle_biometric') {
+                      final next = !Prefs().bunkerBiometricEnabled;
+                      if (next) {
+                        final ok = await authenticateBunkerWithBiometrics();
+                        if (!ok) {
+                          AnxToast.show('No se pudo verificar biometría');
+                          return;
+                        }
+                      }
+                      Prefs().bunkerBiometricEnabled = next;
+                      setState(() {});
+                      AnxToast.show(
+                        next
+                            ? 'Desbloqueo biométrico activado'
+                            : 'Desbloqueo biométrico desactivado',
+                      );
+                    } else if (value == 'change_pin') {
                       final ok = await showChangeSafePinDialog(context);
                       if (ok) {
                         AnxToast.show('PIN actualizado');
@@ -378,8 +570,20 @@ class _SafePageState extends ConsumerState<SafePage>
                       if (context.mounted) Navigator.of(context).pop();
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
+                  itemBuilder: (_) => [
+                    CheckedPopupMenuItem<String>(
+                      value: 'toggle_local_only',
+                      checked: Prefs().bunkerLocalOnly,
+                      child: const Text('Solo local (no sincronizar)'),
+                    ),
+                    if (_biometricsSupported)
+                      CheckedPopupMenuItem<String>(
+                        value: 'toggle_biometric',
+                        checked: Prefs().bunkerBiometricEnabled,
+                        child: const Text('Desbloquear con biometría'),
+                      ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
                       value: 'change_pin',
                       child: Row(
                         children: [
@@ -389,7 +593,7 @@ class _SafePageState extends ConsumerState<SafePage>
                         ],
                       ),
                     ),
-                    PopupMenuItem(
+                    const PopupMenuItem(
                       value: 'lock',
                       child: Row(
                         children: [

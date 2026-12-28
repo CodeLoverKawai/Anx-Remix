@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
 import 'package:anx_reader/dao/theme.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
@@ -53,7 +54,13 @@ final allowBookExtensions = [
 ];
 
 /// import book list and **delete file**
-void importBookList(List<File> fileList, BuildContext context, WidgetRef ref) {
+void importBookList(
+  List<File> fileList,
+  BuildContext context,
+  WidgetRef ref, {
+  bool importToBunker = false,
+  VoidCallback? onImportFinished,
+}) {
   AnxLog.info('importBook fileList: ${fileList.toString()}');
 
   List<File> supportedFiles = fileList.where((file) {
@@ -72,6 +79,8 @@ void importBookList(List<File> fileList, BuildContext context, WidgetRef ref) {
     fileList,
     context,
     ref,
+    importToBunker: importToBunker,
+    onImportFinished: onImportFinished,
   );
 }
 
@@ -80,7 +89,10 @@ void _checkDuplicatesAndShowDialog(
     List<File> unsupportedFiles,
     List<File> fileList,
     BuildContext context,
-    WidgetRef ref) async {
+    WidgetRef ref, {
+    bool importToBunker = false,
+    VoidCallback? onImportFinished,
+}) async {
   showDialog(
     context: context,
     barrierDismissible: false,
@@ -126,6 +138,8 @@ void _checkDuplicatesAndShowDialog(
       unsupportedFiles,
       fileList,
       ref,
+      importToBunker: importToBunker,
+      onImportFinished: onImportFinished,
     );
   } catch (e) {
     Navigator.of(navigatorKey.currentContext!).pop();
@@ -137,6 +151,8 @@ void _checkDuplicatesAndShowDialog(
       unsupportedFiles,
       fileList,
       ref,
+      importToBunker: importToBunker,
+      onImportFinished: onImportFinished,
     );
   }
 }
@@ -147,8 +163,10 @@ void _showImportDialog(
   Map<String, Book> duplicateInfo,
   List<File> unsupportedFiles,
   List<File> fileList,
-  WidgetRef ref,
-) {
+  WidgetRef ref, {
+  bool importToBunker = false,
+  VoidCallback? onImportFinished,
+}) {
   // delete unsupported files
   for (var file in unsupportedFiles) {
     if (file.existsSync()) {
@@ -381,7 +399,11 @@ void _showImportDialog(
                           currentHandlingFile = file.path;
                         });
                         try {
-                          await importBook(file, ref);
+                          await importBook(
+                            file,
+                            ref,
+                            importToBunker: importToBunker,
+                          );
                           setState(() {
                             currentHandlingFile = '';
                           });
@@ -409,9 +431,12 @@ void _showImportDialog(
                       setState(() {
                         finished = true;
                       });
-                      ref.read(syncProvider.notifier).syncData(
-                          SyncDirection.upload, ref,
-                          trigger: SyncTrigger.auto);
+                      onImportFinished?.call();
+                      if (!(importToBunker && Prefs().bunkerLocalOnly)) {
+                        ref.read(syncProvider.notifier).syncData(
+                            SyncDirection.upload, ref,
+                            trigger: SyncTrigger.auto);
+                      }
                     },
                     child: Text(finished
                         ? L10n.of(context).commonOk
@@ -425,7 +450,11 @@ void _showImportDialog(
       });
 }
 
-Future<void> importBook(File file, WidgetRef ref) async {
+Future<void> importBook(
+  File file,
+  WidgetRef ref, {
+  bool importToBunker = false,
+}) async {
   String? md5 = await MD5Service.calculateFileMd5(file.path);
 
   final ext = file.path.split('.').last.toLowerCase();
@@ -449,7 +478,12 @@ Future<void> importBook(File file, WidgetRef ref) async {
     file = tempFile;
   }
 
-  await getBookMetadata(file, md5: md5, ref: ref);
+  await getBookMetadata(
+    file,
+    md5: md5,
+    ref: ref,
+    importToBunker: importToBunker,
+  );
   ref.read(bookListProvider.notifier).refresh();
 }
 
@@ -539,6 +573,7 @@ Future<void> saveBook(
   String? md5,
   String cover, {
   Book? provideBook,
+  bool importToBunker = false,
 }) async {
   // Extract original filename (without extension)
   final fileNameWithoutExt = path.basenameWithoutExtension(file.path);
@@ -588,6 +623,9 @@ Future<void> saveBook(
       updateTime: DateTime.now());
 
   book.id = await bookDao.insertBook(book);
+  if (importToBunker) {
+    Prefs().addBooksToSafe([book.id]);
+  }
   AnxToast.show(L10n.of(navigatorKey.currentContext!).serviceImportSuccess);
   await headlessInAppWebView?.dispose();
   headlessInAppWebView = null;
@@ -599,6 +637,7 @@ Future<void> getBookMetadata(
   Book? book,
   String? md5,
   WidgetRef? ref,
+  bool importToBunker = false,
 }) async {
   String serverFileName = Server().setTempFile(file);
 
@@ -625,7 +664,7 @@ Future<void> getBookMetadata(
           // base64 cover
           String cover = metadata['cover'] ?? '';
           String description = metadata['description'] ?? '';
-          saveBook(
+          await saveBook(
             file,
             title,
             author,
@@ -633,6 +672,7 @@ Future<void> getBookMetadata(
             md5,
             cover,
             provideBook: book,
+            importToBunker: importToBunker,
           );
           ref?.read(bookListProvider.notifier).refresh();
         });

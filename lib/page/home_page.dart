@@ -11,6 +11,9 @@ import 'package:anx_reader/page/home_page/bookshelf_page.dart';
 import 'package:anx_reader/page/home_page/notes_page.dart';
 import 'package:anx_reader/page/home_page/settings_page.dart';
 import 'package:anx_reader/page/home_page/statistics_page.dart';
+import 'package:anx_reader/page/safe_page.dart';
+import 'package:anx_reader/providers/safe_refresh.dart';
+import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
 import 'package:anx_reader/service/receive_file/receive_share.dart';
 import 'package:anx_reader/service/vibration_service.dart';
 import 'package:anx_reader/utils/check_update.dart';
@@ -202,16 +205,81 @@ class _HomePageState extends ConsumerState<HomePage> {
       });
     }
 
+    Future<void> openBunker() async {
+      final unlocked = await unlockBunker(context);
+      if (!unlocked || !mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const SafePage()),
+      );
+      if (mounted) {
+        await refreshSafeDependentProviders(ref);
+      }
+    }
+
+    Future<void> showStealthBunkerMenu(Offset? globalPosition) async {
+      VibrationService.heavy();
+      final screenSize = MediaQuery.of(context).size;
+      final position = globalPosition != null
+          ? RelativeRect.fromLTRB(
+              globalPosition.dx,
+              globalPosition.dy,
+              screenSize.width - globalPosition.dx,
+              screenSize.height - globalPosition.dy,
+            )
+          : RelativeRect.fromLTRB(
+              24,
+              screenSize.height - 140,
+              screenSize.width - 200,
+              80,
+            );
+
+      final choice = await showMenu<String>(
+        context: context,
+        position: position,
+        items: const [
+          PopupMenuItem<String>(
+            value: 'bunker',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.shield_outlined, size: 20),
+                SizedBox(width: 10),
+                Text('Abrir Búnker'),
+              ],
+            ),
+          ),
+        ],
+      );
+      if (choice == 'bunker' && mounted) {
+        await openBunker();
+      }
+    }
+
+    Widget buildNavIcon(Map<String, dynamic> item) {
+      final iconWidget = Icon(item['icon'] as IconData);
+      if (item['identifier'] != 'bookshelf') {
+        return iconWidget;
+      }
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: (details) =>
+            showStealthBunkerMenu(details.globalPosition),
+        onSecondaryTapDown: (details) =>
+            showStealthBunkerMenu(details.globalPosition),
+        child: iconWidget,
+      );
+    }
+
     List<NavigationRailDestination> railBarItems = navBarItems.map((item) {
       return NavigationRailDestination(
-        icon: Icon(item['icon'] as IconData),
+        icon: buildNavIcon(item),
         label: Text(item['label'] as String),
       );
     }).toList();
 
     List<BottomNavigationBarItem> bottomBarItems = navBarItems.map((item) {
       return BottomNavigationBarItem(
-        icon: Icon(item['icon'] as IconData),
+        icon: buildNavIcon(item),
         label: item['label'] as String,
       );
     }).toList();

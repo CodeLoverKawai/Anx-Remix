@@ -1,3 +1,4 @@
+import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/base_dao.dart';
 import 'package:anx_reader/dao/web_book_storage.dart';
 import 'package:anx_reader/models/book.dart';
@@ -117,12 +118,20 @@ class BookDao extends BaseDao {
 
   Future<List<String>> getCurrentBooks() async {
     final books = await selectNotDeleteBooks();
-    return books.map((book) => book.filePath).toList(growable: false);
+    final safeIds = Prefs().bunkerLocalOnly ? Prefs().safeBookIds : const <int>{};
+    return books
+        .where((book) => !safeIds.contains(book.id))
+        .map((book) => book.filePath)
+        .toList(growable: false);
   }
 
   Future<List<String>> getCurrentCover() async {
     final books = await selectNotDeleteBooks();
-    return books.map((book) => book.coverPath).toList(growable: false);
+    final safeIds = Prefs().bunkerLocalOnly ? Prefs().safeBookIds : const <int>{};
+    return books
+        .where((book) => !safeIds.contains(book.id))
+        .map((book) => book.coverPath)
+        .toList(growable: false);
   }
 
   Future<List<Book>> selectAllBooks() {

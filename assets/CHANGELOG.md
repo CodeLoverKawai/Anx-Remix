@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.16.6-remix+11
+- Feat(bunker): Acceso oculto (*stealth*) al **Búnker** manteniendo presionado o haciendo clic derecho sobre el ícono de Librería (barra lateral en Linux y barra inferior en Android), eliminando el candado visible de la barra superior
+- Feat(bunker): **Búnker 100% privado local por dispositivo** (activo por defecto): nunca sube libros, portadas, notas ni filas del Búnker a la BD remota/WebDAV/Drive y los preserva automáticamente al descargar una BD de otro dispositivo
+- Feat(bunker): Desbloqueo con **biometría en Android** (`local_auth` — huella/rostro con fallback a PIN) e **importación directa / arrastrar y soltar** archivos dentro del Búnker sin pasar por la estantería pública
+- Feat(bunker): Pestaña de **Estadísticas del Búnker** idéntica a la vista pública completa (`StatisticPage`), filtrada exclusivamente al Búnker
+- Feat(sync): Nuevo indicador visual de sincronización mostrando dirección y estado en tiempo real (**Subiendo BD / Bajando BD / Subiendo config / porcentaje**)
+- Fix(sync): Corregida la validación de base de datos sincronizada en Linux (`databaseFactoryFfi`) y mantenido local por dispositivo el motor de TTS activo (`ttsService` y voz del sistema) mientras se sincronizan las configuraciones de cada proveedor
+
+- Feat(bunker): 隐藏式 **Búnker（隐私保险箱）**入口：长按或右键点击书架导航图标即可呼出入口，顶部不再显示可见锁图标
+- Feat(bunker): **设备独立本地隐私 Búnker**（默认开启）：不会上传 Búnker 书籍、封面、笔记或数据库记录至云端，并在下载远程数据库时自动保留本地 Búnker 数据
+- Feat(bunker): 支持 **Android 生物识别解锁**（`local_auth` 指纹/面容 + PIN 回退），并支持在 Búnker 内直接导入文件与拖拽导入
+- Feat(bunker): Búnker 内置与主界面完全一致的完整统计页（`StatisticPage`），仅统计 Búnker 内阅读数据
+- Feat(sync): 全新同步状态指示胶囊，实时显示上传/下载数据库、配置及文件进度百分比
+- Fix(sync): 修复 Linux 同步数据库校验错误（`databaseFactoryFfi`），并使当前 TTS 引擎选择按设备本地保存、同时同步各提供商详细配置
+
 ## 1.16.5-remix+10
 - Feat(bunker): Nuevo **Búnker** protegido con PIN local (SHA-256 con sal) que oculta libros, notas, resaltados, cita aleatoria, búsqueda y contexto de IA, conservando el tiempo global anónimo e incluyendo su propia pestaña de **Estadísticas exclusivas del Búnker**
 - Feat(bookshelf): Modo de **selección múltiple** en Estantería y Búnker para acciones en lote (mover al/del Búnker, mover o crear carpetas, asignar etiquetas y eliminar varios libros)

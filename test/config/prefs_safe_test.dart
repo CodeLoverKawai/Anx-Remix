@@ -46,5 +46,22 @@ void main() {
       expect(Prefs().safeBookIds, {7, 42});
       expect(Prefs().isBookInSafe(10), isFalse);
     });
+
+    test('bunkerLocalOnly defaults true and Bunker keys stay excluded from sync',
+        () async {
+      expect(Prefs().bunkerLocalOnly, isTrue);
+      expect(Prefs().bunkerBiometricEnabled, isFalse);
+
+      Prefs().setSafePin('4321');
+      Prefs().addBooksToSafe([5, 9]);
+      Prefs().bunkerBiometricEnabled = true;
+
+      final syncMap = await Prefs().buildPrefsBackupMapForSync();
+      expect(syncMap.containsKey('safeBookIds'), isFalse);
+      expect(syncMap.containsKey('safePinHash'), isFalse);
+      expect(syncMap.containsKey('safePinSalt'), isFalse);
+      expect(syncMap.containsKey('bunkerLocalOnly'), isFalse);
+      expect(syncMap.containsKey('bunkerBiometricEnabled'), isFalse);
+    });
   });
 }
