@@ -20,6 +20,10 @@ class BookNoteDao extends BaseDao {
 
   String? _safeExcludeClause() {
     final safeIds = Prefs().safeBookIds;
+    if (BunkerScope.isActive) {
+      if (safeIds.isEmpty) return '1 = 0';
+      return 'book_id IN (${safeIds.join(',')})';
+    }
     if (safeIds.isEmpty) return null;
     return 'book_id NOT IN (${safeIds.join(',')})';
   }

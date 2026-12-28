@@ -15,7 +15,9 @@ class ReadingCompletion extends _$ReadingCompletion {
   Future<List<Book>> _fetch() async {
     final safeIds = Prefs().safeBookIds;
     final books = (await bookDao.selectNotDeleteBooks())
-        .where((b) => !safeIds.contains(b.id))
+        .where((b) => BunkerScope.isActive
+            ? safeIds.contains(b.id)
+            : !safeIds.contains(b.id))
         .toList();
     final filtered = books
         .where(

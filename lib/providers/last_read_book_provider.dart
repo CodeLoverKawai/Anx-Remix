@@ -49,7 +49,9 @@ class LastReadBook extends _$LastReadBook {
     if (book == null) {
       final safeIds = Prefs().safeBookIds;
       final books = (await bookDao.selectNotDeleteBooks())
-          .where((b) => !safeIds.contains(b.id))
+          .where((b) => BunkerScope.isActive
+              ? safeIds.contains(b.id)
+              : !safeIds.contains(b.id))
           .toList();
       if (books.isNotEmpty) {
         book = books.first;

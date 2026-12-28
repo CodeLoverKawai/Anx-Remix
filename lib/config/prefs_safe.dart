@@ -1,5 +1,11 @@
 part of 'shared_preference_provider.dart';
 
+/// In-memory flag indicating whether the user is currently inside the unlocked
+/// Bunker view. Never persisted to disk so the app always starts in public mode.
+class BunkerScope {
+  static bool isActive = false;
+}
+
 extension PrefsSafe on Prefs {
   static const String _safeBookIdsKey = 'safeBookIds';
   static const String _safePinHashKey = 'safePinHash';

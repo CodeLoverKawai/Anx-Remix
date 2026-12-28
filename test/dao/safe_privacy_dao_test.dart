@@ -18,6 +18,7 @@ void main() {
   });
 
   tearDown(() async {
+    BunkerScope.isActive = false;
     await closeTestDatabase();
   });
 
@@ -132,6 +133,30 @@ void main() {
 
     final randomNote = await bookNoteDao.selectRandomNote();
     expect(randomNote?.bookId, publicBookId);
+
+    // When BunkerScope.isActive is true, ALL standard StatisticPage queries
+    // return ONLY Bunker data (books, time, days, heatmap, notes, random quote)
+    BunkerScope.isActive = true;
+    expect(await readingTimeDao.selectTotalReadingTime(), 900);
+    expect(await readingTimeDao.selectTotalNumberOfBook(), 1);
+    expect(await readingTimeDao.selectTotalNumberOfDate(), 1);
+    expect(await readingTimeDao.selectTotalNumberOfNotes(), 1);
+    expect((await readingTimeDao.selectAllReadingTimeGroupByDay()).length, 1);
+
+    final bunkerLatest = await readingTimeDao.selectLatestReadingRecord();
+    expect(bunkerLatest?['book_id'], secretBookId);
+
+    final bunkerAllBooks = await readingTimeDao.selectBookReadingTimeOfAll();
+    expect(bunkerAllBooks.length, 1);
+    expect(bunkerAllBooks.first.keys.first.id, secretBookId);
+
+    final bunkerRandomNote = await bookNoteDao.selectRandomNote();
+    expect(bunkerRandomNote?.bookId, secretBookId);
+
+    // Exiting BunkerScope restores public behavior immediately
+    BunkerScope.isActive = false;
+    expect(await readingTimeDao.selectTotalReadingTime(), 1200);
+    expect(await readingTimeDao.selectTotalNumberOfBook(), 1);
 
     // Removing from Bunker restores book counts
     Prefs().removeBooksFromSafe([secretBookId]);

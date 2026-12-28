@@ -79,21 +79,25 @@ final readingInsightsProvider =
     prefsProvider.select((p) => p.safeBookIds),
   );
 
+  final inBunker = BunkerScope.isActive;
   final records = await readingTimeDao.selectAllReadingTime();
-  final publicRecords = safeIds.isEmpty
+  final scopedRecords = inBunker
       ? records
-      : records.where((r) => !safeIds.contains(r.bookId)).toList();
+      : (safeIds.isEmpty
+          ? records
+          : records.where((r) => !safeIds.contains(r.bookId)).toList());
   final books = (await bookDao.selectNotDeleteBooks())
-      .where((b) => !safeIds.contains(b.id))
+      .where((b) => inBunker ? safeIds.contains(b.id) : !safeIds.contains(b.id))
       .toList();
   final tags = await tagDao.fetchAllTags();
   final rawBookTagMap = await bookTagDao.bookIdToTagIds();
-  final bookTagMap = safeIds.isEmpty
-      ? rawBookTagMap
-      : {
-          for (final entry in rawBookTagMap.entries)
-            if (!safeIds.contains(entry.key)) entry.key: entry.value,
-        };
+  final bookTagMap = {
+    for (final entry in rawBookTagMap.entries)
+      if (inBunker
+          ? safeIds.contains(entry.key)
+          : !safeIds.contains(entry.key))
+        entry.key: entry.value,
+  };
 
   final now = DateTime.now();
   return ReadingInsightsData(
@@ -108,9 +112,9 @@ final readingInsightsProvider =
       today: now,
     ),
     habits: computeReadingHabits(records),
-    topAuthors: computeTopAuthors(records: publicRecords, books: books),
+    topAuthors: computeTopAuthors(records: scopedRecords, books: books),
     topTags: computeTopTags(
-      records: publicRecords,
+      records: scopedRecords,
       tags: tags,
       bookIdToTagIds: bookTagMap,
     ),

@@ -1,19 +1,15 @@
 import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/dao/book.dart';
-import 'package:anx_reader/dao/reading_time.dart';
 import 'package:anx_reader/enums/sync_direction.dart';
 import 'package:anx_reader/l10n/generated/L10n.dart';
 import 'package:anx_reader/models/book.dart';
-import 'package:anx_reader/page/book_detail.dart';
+import 'package:anx_reader/page/home_page/statistics_page.dart';
 import 'package:anx_reader/providers/safe_refresh.dart';
 import 'package:anx_reader/providers/sync.dart';
-import 'package:anx_reader/service/book.dart';
-import 'package:anx_reader/utils/date/convert_seconds.dart';
 import 'package:anx_reader/utils/toast/common.dart';
 import 'package:anx_reader/widgets/bookshelf/book_cover.dart';
 import 'package:anx_reader/widgets/bookshelf/book_item.dart';
 import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
-import 'package:anx_reader/widgets/common/container/filled_container.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,45 +24,51 @@ class _SafePageState extends ConsumerState<SafePage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController =
       TabController(length: 2, vsync: this);
+  ProviderContainer? _container;
   List<Book> _safeBooks = [];
   bool _loading = true;
   bool _isSelectionMode = false;
   final Set<int> _selectedBookIds = {};
 
-  int _bunkerTotalSeconds = 0;
-  int _bunkerDays = 0;
-  int _bunkerNotes = 0;
-  List<Map<Book, int>> _bunkerBookTimes = const [];
-
   @override
   void initState() {
     super.initState();
-    _loadSafeData();
+    BunkerScope.isActive = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_container != null) {
+        invalidateBunkerStatsProviders(_container!);
+      }
+    });
+    _loadSafeBooks();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
   }
 
   @override
   void dispose() {
+    BunkerScope.isActive = false;
+    final container = _container;
+    if (container != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        invalidateBunkerStatsProviders(container);
+      });
+    }
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadSafeData() async {
+  Future<void> _loadSafeBooks() async {
     final allBooks = await bookDao.selectNotDeleteBooks();
     final safeIds = Prefs().safeBookIds;
     final filtered = allBooks.where((b) => safeIds.contains(b.id)).toList();
 
-    final totalSeconds = await readingTimeDao.selectSafeTotalReadingTime();
-    final days = await readingTimeDao.selectSafeTotalNumberOfDate();
-    final notes = await readingTimeDao.selectSafeTotalNumberOfNotes();
-    final bookTimes = await readingTimeDao.selectSafeBookReadingTimeOfAll();
-
     if (!mounted) return;
     setState(() {
       _safeBooks = filtered;
-      _bunkerTotalSeconds = totalSeconds;
-      _bunkerDays = days;
-      _bunkerNotes = notes;
-      _bunkerBookTimes = bookTimes;
       _loading = false;
       _selectedBookIds.removeWhere((id) => !safeIds.contains(id));
       if (_selectedBookIds.isEmpty) {
@@ -110,7 +112,7 @@ class _SafePageState extends ConsumerState<SafePage>
     Prefs().removeBooksFromSafe(_selectedBookIds);
     await refreshSafeDependentProviders(ref);
     _exitSelectionMode();
-    await _loadSafeData();
+    await _loadSafeBooks();
     AnxToast.show('$count libro(s) devuelto(s) a la estantería');
   }
 
@@ -153,7 +155,7 @@ class _SafePageState extends ConsumerState<SafePage>
       ref.read(syncProvider.notifier).syncData(SyncDirection.upload, ref);
     }
     _exitSelectionMode();
-    await _loadSafeData();
+    await _loadSafeBooks();
     AnxToast.show('$count libro(s) eliminado(s)');
   }
 
@@ -227,7 +229,7 @@ class _SafePageState extends ConsumerState<SafePage>
     if (confirmed == true && pickedIds.isNotEmpty) {
       Prefs().addBooksToSafe(pickedIds);
       await refreshSafeDependentProviders(ref);
-      await _loadSafeData();
+      await _loadSafeBooks();
       AnxToast.show('${pickedIds.length} libro(s) movido(s) al Búnker');
     }
   }
@@ -291,152 +293,11 @@ class _SafePageState extends ConsumerState<SafePage>
               isSelected: _selectedBookIds.contains(book.id),
               onToggleSelect: () => _toggleSelection(book.id),
               onEnterSelectionMode: () => _enterSelectionMode(book.id),
-              onSafeStatusChanged: _loadSafeData,
+              onSafeStatusChanged: _loadSafeBooks,
             );
           },
         );
       },
-    );
-  }
-
-  Widget _buildStatsTab() {
-    Widget statCard(IconData icon, String label, String value) {
-      return Expanded(
-        child: FilledContainer(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          child: Column(
-            children: [
-              Icon(icon, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: 6),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).hintColor,
-                    ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _loadSafeData,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              statCard(
-                Icons.timer_outlined,
-                'Tiempo en Búnker',
-                convertSeconds(_bunkerTotalSeconds),
-              ),
-              const SizedBox(width: 10),
-              statCard(
-                Icons.calendar_today_outlined,
-                'Días leídos',
-                '$_bunkerDays',
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              statCard(
-                Icons.menu_book_outlined,
-                'Libros en Búnker',
-                '${_safeBooks.length}',
-              ),
-              const SizedBox(width: 10),
-              statCard(
-                Icons.sticky_note_2_outlined,
-                'Notas y resaltados',
-                '$_bunkerNotes',
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Lectura por libro (solo Búnker)',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          const SizedBox(height: 10),
-          if (_bunkerBookTimes.isEmpty)
-            FilledContainer(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                'Aún no hay sesiones de lectura registradas para libros del Búnker.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).hintColor,
-                    ),
-              ),
-            )
-          else
-            ..._bunkerBookTimes.map((entry) {
-              final book = entry.keys.first;
-              final seconds = entry.values.first;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: FilledContainer(
-                  padding: const EdgeInsets.all(10),
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: BookCover(book: book, width: 42, height: 60),
-                    title: Text(
-                      book.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      '${book.author} • ${(book.readingPercentage * 100).toStringAsFixed(0)}%',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          convertSeconds(seconds),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.info_outline),
-                          tooltip: L10n.of(context).notesPageDetail,
-                          onPressed: () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => BookDetail(book: book),
-                              ),
-                            );
-                            _loadSafeData();
-                          },
-                        ),
-                      ],
-                    ),
-                    onTap: () async {
-                      await pushToReadingPage(ref, context, book);
-                      _loadSafeData();
-                    },
-                  ),
-                ),
-              );
-            }),
-        ],
-      ),
     );
   }
 
@@ -548,7 +409,7 @@ class _SafePageState extends ConsumerState<SafePage>
               controller: _tabController,
               children: [
                 _buildBooksTab(),
-                _buildStatsTab(),
+                const StatisticPage(),
               ],
             ),
       bottomNavigationBar: _isSelectionMode

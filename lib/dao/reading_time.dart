@@ -13,20 +13,28 @@ class ReadingTimeDao extends BaseDao {
 
   static const String table = 'tb_reading_time';
 
-  String? _safeExcludeClause() {
+  String? _safeScopeClause({bool includeAllInPublic = false}) {
     final safeIds = Prefs().safeBookIds;
-    if (safeIds.isEmpty) return null;
+    if (BunkerScope.isActive) {
+      if (safeIds.isEmpty) return '1 = 0';
+      return 'book_id IN (${safeIds.join(',')})';
+    }
+    if (includeAllInPublic || safeIds.isEmpty) return null;
     return 'book_id NOT IN (${safeIds.join(',')})';
   }
 
-  String _whereWithSafe(String? existingWhere) {
-    final safeClause = _safeExcludeClause();
+  String _whereWithScope(
+    String? existingWhere, {
+    bool includeAllInPublic = false,
+  }) {
+    final scopeClause =
+        _safeScopeClause(includeAllInPublic: includeAllInPublic);
     if (existingWhere != null && existingWhere.isNotEmpty) {
-      return safeClause == null
+      return scopeClause == null
           ? 'WHERE $existingWhere'
-          : 'WHERE ($existingWhere) AND $safeClause';
+          : 'WHERE ($existingWhere) AND $scopeClause';
     }
-    return safeClause == null ? '' : 'WHERE $safeClause';
+    return scopeClause == null ? '' : 'WHERE $scopeClause';
   }
 
   Future<void> insertReadingTime(
@@ -109,13 +117,14 @@ class ReadingTimeDao extends BaseDao {
     return queryList(
       table,
       mapper: ReadingTime.fromDb,
+      where: _safeScopeClause(includeAllInPublic: true),
       orderBy: 'datetime(date) DESC, id DESC',
     );
   }
 
   Future<int> selectTotalReadingTime() async {
     final result = await rawQuerySingle(
-      'SELECT SUM(reading_time) AS total_sum FROM $table',
+      'SELECT SUM(reading_time) AS total_sum FROM $table ${_whereWithScope(null, includeAllInPublic: true)}',
       mapper: (row) => row['total_sum'] as int? ?? 0,
     );
     return result ?? 0;
@@ -123,7 +132,7 @@ class ReadingTimeDao extends BaseDao {
 
   Future<int> selectTotalNumberOfBook() async {
     final result = await rawQuerySingle(
-      'SELECT COUNT(DISTINCT book_id) AS total_count FROM $table ${_whereWithSafe(null)}',
+      'SELECT COUNT(DISTINCT book_id) AS total_count FROM $table ${_whereWithScope(null)}',
       mapper: (row) => row['total_count'] as int? ?? 0,
     );
     return result ?? 0;
@@ -131,7 +140,7 @@ class ReadingTimeDao extends BaseDao {
 
   Future<int> selectTotalNumberOfDate() async {
     final result = await rawQuerySingle(
-      'SELECT COUNT(DISTINCT DATE(date)) AS total_count FROM $table',
+      'SELECT COUNT(DISTINCT DATE(date)) AS total_count FROM $table ${_whereWithScope(null, includeAllInPublic: true)}',
       mapper: (row) => row['total_count'] as int? ?? 0,
     );
     return result ?? 0;
@@ -139,7 +148,7 @@ class ReadingTimeDao extends BaseDao {
 
   Future<int> selectTotalNumberOfNotes() async {
     final result = await rawQuerySingle(
-      'SELECT COUNT(*) AS total_count FROM tb_notes ${_whereWithSafe(null)}',
+      'SELECT COUNT(*) AS total_count FROM tb_notes ${_whereWithScope(null)}',
       mapper: (row) => row['total_count'] as int? ?? 0,
     );
     return result ?? 0;
@@ -152,7 +161,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT DATE(date) AS day, SUM(reading_time) AS total_sum 
       FROM $table 
-      WHERE DATE(date) BETWEEN DATE(?) AND DATE(?) 
+      ${_whereWithScope('DATE(date) BETWEEN DATE(?) AND DATE(?)', includeAllInPublic: true)} 
       GROUP BY day
       ''',
       arguments: [
@@ -182,7 +191,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT DATE(date) AS day, SUM(reading_time) AS total_sum 
       FROM $table 
-      WHERE DATE(date) BETWEEN DATE(?) AND DATE(?) 
+      ${_whereWithScope('DATE(date) BETWEEN DATE(?) AND DATE(?)', includeAllInPublic: true)} 
       GROUP BY day
       ''',
       arguments: [
@@ -213,7 +222,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT strftime('%Y-%m', date) AS month, SUM(reading_time) AS total_sum 
       FROM $table 
-      WHERE DATE(date) BETWEEN DATE(?) AND DATE(?) 
+      ${_whereWithScope('DATE(date) BETWEEN DATE(?) AND DATE(?)', includeAllInPublic: true)} 
       GROUP BY month
       ''',
       arguments: [
@@ -259,7 +268,7 @@ class ReadingTimeDao extends BaseDao {
       where.add('book_id = ?');
       whereArgs.add(bookId);
     } else {
-      final safeClause = _safeExcludeClause();
+      final safeClause = _safeScopeClause();
       if (safeClause != null) {
         where.add(safeClause);
       }
@@ -297,7 +306,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT book_id, SUM(reading_time) AS total_sum 
       FROM $table 
-      ${_whereWithSafe('DATE(date) >= DATE(?)')} 
+      ${_whereWithScope('DATE(date) >= DATE(?)')} 
       GROUP BY book_id 
       ORDER BY total_sum DESC
       ''',
@@ -373,6 +382,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT DATE(date) AS day, SUM(reading_time) AS total_time 
       FROM $table 
+      ${_whereWithScope(null, includeAllInPublic: true)} 
       GROUP BY day 
       ORDER BY day ASC
       ''',
@@ -397,7 +407,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT book_id, date, reading_time 
       FROM $table 
-      ${_whereWithSafe(null)} 
+      ${_whereWithScope(null)} 
       ORDER BY datetime(date) DESC, id DESC 
       LIMIT 1
       ''',
@@ -428,7 +438,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT book_id, SUM(reading_time) AS total_time 
       FROM $table 
-      ${_whereWithSafe(where)} 
+      ${_whereWithScope(where)} 
       GROUP BY book_id 
       ORDER BY total_time DESC
       ''',
@@ -492,7 +502,7 @@ class ReadingTimeDao extends BaseDao {
       '''
       SELECT DATE(date) as day, SUM(reading_time) as total_time
       FROM $table
-      WHERE DATE(date) >= DATE(?)
+      ${_whereWithScope('DATE(date) >= DATE(?)', includeAllInPublic: true)}
       GROUP BY day
       ORDER BY day ASC
       ''',
