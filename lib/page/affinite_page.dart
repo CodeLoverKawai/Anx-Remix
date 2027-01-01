@@ -93,6 +93,75 @@ class _AffinitePageState extends State<AffinitePage> {
     }
   }
 
+  Future<void> _openServerDialog() async {
+    final controller = TextEditingController(text: Prefs().affiniteCustomUrl);
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Conexión de AFFiNITe'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Elige entre usar AFFiNITe 100% offline en este dispositivo o conectarte a tu servidor Selfhost (Docker).',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                decoration: const InputDecoration(
+                  labelText: 'URL del servidor Selfhost',
+                  hintText: 'http://192.168.1.50:5320',
+                  border: OutlineInputBorder(),
+                ),
+                keyboardType: TextInputType.url,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Prefs().affiniteCustomUrl = '';
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('Offline Local'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Prefs().affiniteCustomUrl = controller.text;
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('Conectar'),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+
+    if (changed == true && mounted) {
+      await _initTargetUrl();
+      final url = _targetUrl;
+      if (url != null) {
+        if (AnxPlatform.isLinux) {
+          await _linuxController?.evaluateJavascript(
+            source: 'window.location.href = ${jsonEncode(url)};',
+          );
+        } else {
+          await _mobileController?.loadUrl(
+            urlRequest: URLRequest(url: WebUri(url)),
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -137,28 +206,40 @@ class _AffinitePageState extends State<AffinitePage> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: _isCustomServer
-                      ? colorScheme.tertiaryContainer
-                      : colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  _isCustomServer ? 'Selfhost' : 'Offline',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: _openServerDialog,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
                     color: _isCustomServer
-                        ? colorScheme.onTertiaryContainer
-                        : colorScheme.onPrimaryContainer,
+                        ? colorScheme.tertiaryContainer
+                        : colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    _isCustomServer ? 'Selfhost' : 'Offline',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: _isCustomServer
+                          ? colorScheme.onTertiaryContainer
+                          : colorScheme.onPrimaryContainer,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           actions: [
+            IconButton(
+              icon: const Icon(Icons.dns_outlined, size: 20),
+              tooltip: 'Cambiar servidor / Offline',
+              onPressed: _openServerDialog,
+            ),
             IconButton(
               icon: const Icon(Icons.home_outlined, size: 20),
               tooltip: 'Inicio AFFiNITe',

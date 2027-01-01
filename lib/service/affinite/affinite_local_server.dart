@@ -10,7 +10,7 @@ import 'package:shelf/shelf.dart' as shelf;
 import 'package:shelf/shelf_io.dart' as io;
 
 const String _kAffiniteAssetZip = 'assets/affinite/affinite-mobile.zip';
-const String _kAffiniteBundleVersion = '0.31.0-1';
+const String _kAffiniteBundleVersion = '0.31.0-2';
 const int _kDefaultAffinitePort = 41960;
 
 class _ExtractArgs {
