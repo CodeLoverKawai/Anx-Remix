@@ -893,6 +893,7 @@ MilestonesSummary computeMilestones({
   required List<ReadingTime> records,
   required ReadingRecordsSummary recordsSummary,
   required int notesCount,
+  int totalRereads = 0,
 }) {
   final totalHours =
       records.fold<int>(0, (sum, r) => sum + max(0, r.readingTime)) ~/ 3600;
@@ -928,6 +929,8 @@ MilestonesSummary computeMilestones({
     make('books_1', '1er libro terminado', '1st book finished', finishedBooks, 1),
     make('books_10', '10 libros terminados', '10 books finished', finishedBooks, 10),
     make('books_25', '25 libros terminados', '25 books finished', finishedBooks, 25),
+    make('reread_1', '1ra relectura', '1st reread', totalRereads, 1),
+    make('reread_5', '5 relecturas', '5 rereads', totalRereads, 5),
     make('notes_25', '25 notas creadas', '25 notes created', notesCount, 25),
     make('notes_100', '100 notas creadas', '100 notes created', notesCount, 100),
     make('marathon_60', 'Maratón de 1h', '1h day marathon', bestDayMinutes, 60),
@@ -936,4 +939,89 @@ MilestonesSummary computeMilestones({
 
   final unlocked = list.where((m) => m.unlocked).length;
   return MilestonesSummary(milestones: list, unlockedCount: unlocked);
+}
+
+// ---------------------------------------------------------------------------
+// 14. Reread Statistics (Global & Per-Book Ranking)
+// ---------------------------------------------------------------------------
+
+class TopRereadBook {
+  const TopRereadBook({
+    required this.book,
+    required this.rereadCount,
+    required this.lastRereadDate,
+  });
+
+  final Book book;
+  final int rereadCount;
+  final DateTime lastRereadDate;
+}
+
+class RereadStatsSummary {
+  const RereadStatsSummary({
+    required this.totalRereads,
+    required this.rereadBooksCount,
+    required this.rereadsThisYear,
+    required this.rereadRatePercent,
+    required this.topBooks,
+    required this.rereadsByYear,
+  });
+
+  final int totalRereads;
+  final int rereadBooksCount;
+  final int rereadsThisYear;
+  final double rereadRatePercent;
+  final List<TopRereadBook> topBooks;
+  final Map<int, int> rereadsByYear;
+}
+
+RereadStatsSummary computeRereadStats({
+  required List<Book> books,
+  required Map<int, List<DateTime>> rereadHistory,
+  DateTime? today,
+}) {
+  final now = today ?? DateTime.now();
+  final activeBooks = books.where((b) => !b.isDeleted).toList();
+  final bookById = {for (final b in activeBooks) b.id: b};
+
+  var totalRereads = 0;
+  var rereadsThisYear = 0;
+  final byYear = <int, int>{};
+  final top = <TopRereadBook>[];
+
+  for (final entry in rereadHistory.entries) {
+    final book = bookById[entry.key];
+    if (book == null || entry.value.isEmpty) continue;
+    final dates = List<DateTime>.from(entry.value)..sort();
+    totalRereads += dates.length;
+    for (final dt in dates) {
+      byYear[dt.year] = (byYear[dt.year] ?? 0) + 1;
+      if (dt.year == now.year) rereadsThisYear++;
+    }
+    top.add(
+      TopRereadBook(
+        book: book,
+        rereadCount: dates.length,
+        lastRereadDate: dates.last,
+      ),
+    );
+  }
+
+  top.sort((a, b) {
+    final byCount = b.rereadCount.compareTo(a.rereadCount);
+    if (byCount != 0) return byCount;
+    return b.lastRereadDate.compareTo(a.lastRereadDate);
+  });
+
+  final rate =
+      activeBooks.isEmpty ? 0.0 : (top.length / activeBooks.length) * 100.0;
+
+  return RereadStatsSummary(
+    totalRereads: totalRereads,
+    rereadBooksCount: top.length,
+    rereadsThisYear: rereadsThisYear,
+    rereadRatePercent: rate,
+    topBooks: top.take(5).toList(growable: false),
+    rereadsByYear: byYear,
+  );
 }

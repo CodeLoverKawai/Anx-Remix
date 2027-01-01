@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.16.8-remix+13
+- Feat(rereads): Nuevo **Contador e Historial de Relecturas** por libro (botón **Releer** en Detalles con opción de *sumar +1 y reiniciar a 0%* o *solo sumar +1*, KPI de relecturas, intervalo promedio y línea de tiempo editable), sincronizable entre dispositivos y aislado localmente para el Búnker
+- Feat(statistics): Nuevo widget **Relecturas (`RereadStatsTile`)** en el dashboard de Estadísticas con total de relecturas, libros releídos, relecturas este año, ranking de más releídos, desglose por año y nuevos logros locales (*1ra relectura* y *5 relecturas*)
+- Feat(book-detail): Ficha de detalles y estadísticas por libro renovada con KPIs completos (tiempo total, días activos, promedio diario, mejor sesión, tiempo estimado restante, racha por libro), gráfica interactiva de lectura (`14d / 30d / Todo`), historial con barras proporcionales, vista previa de notas/resaltados, acción rápida **Terminado / Reiniciar** y recarga en vivo al volver del lector
+
+- Feat(rereads): 新增每本书的**重读计数与重读历史**（详情页“重读”按钮支持*+1 并重置至 0%* 或 *仅 +1*、平均重读间隔与可编辑时间线），支持跨设备同步并自动隔离 Búnker 本地数据
+- Feat(statistics): 统计仪表盘新增**重读统计**卡片（`RereadStatsTile`），展示总重读次数、重读书籍数、今年重读数、最常重读排行、年度分布及新成就（*首次重读* / *5 次重读*）
+- Feat(book-detail): 全面升级书籍详情页与单书统计：多维 KPI、交互式阅读趋势图（`14d / 30d / 全部`）、比例进度历史、笔记高亮预览、快速标记已读/重置以及退出阅读器后实时刷新
+
 ## 1.16.7-remix+12
 - Feat(statistics): Nuevo widget **Histórico por años** (`YearlyHistoryTile`) con gráfica anual comparativa, variación interanual (`% YoY`), mejor año resaltado y vista de detalle con días activos, promedio diario, libros leídos/terminados y libro #1 de cada año
 - Feat(statistics): 12 nuevos widgets personalizables para el dashboard de Estadísticas: **Mes vs mes pasado**, **Proyección anual**, **Calendario mensual de metas**, **Formatos de lectura**, **Próximos a terminar (70%–99%)**, **Libros en pausa (>30d)**, **Tiempo estimado para terminar**, **Calificaciones (1–5★)**, **Actividad de notas**, **Repaso espaciado (Flashback)**, **Reto anual de libros** (meta editable) y **Logros e hitos** (14 insignias locales)

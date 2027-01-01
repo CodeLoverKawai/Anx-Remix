@@ -22,6 +22,7 @@ import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_durat
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_habits_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_records_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reading_streak_tile.dart';
+import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/reread_stats_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/spaced_flashback_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/stalled_books_tile.dart';
 import 'package:anx_reader/widgets/statistic/dashboard_tiles/tiles/top_authors_tags_tile.dart';
@@ -61,6 +62,7 @@ enum StatisticsDashboardTileType {
   spacedFlashback,
   annualChallenge,
   milestones,
+  rereadStats,
 }
 
 /// Default order for dashboard tiles when the user has not customized the layout.
@@ -68,6 +70,7 @@ const List<StatisticsDashboardTileType> defaultStatisticsDashboardTiles = [
   StatisticsDashboardTileType.yearlyHistory,
   StatisticsDashboardTileType.dailyGoal,
   StatisticsDashboardTileType.annualChallenge,
+  StatisticsDashboardTileType.rereadStats,
   StatisticsDashboardTileType.monthlyComparison,
   StatisticsDashboardTileType.readingRecords,
   StatisticsDashboardTileType.readingHabits,
@@ -120,4 +123,5 @@ final Map<StatisticsDashboardTileType, StatisticsDashboardTileBase>
   StatisticsDashboardTileType.spacedFlashback: const SpacedFlashbackTile(),
   StatisticsDashboardTileType.annualChallenge: const AnnualChallengeTile(),
   StatisticsDashboardTileType.milestones: const MilestonesTile(),
+  StatisticsDashboardTileType.rereadStats: const RereadStatsTile(),
 };

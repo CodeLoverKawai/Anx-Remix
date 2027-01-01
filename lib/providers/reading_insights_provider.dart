@@ -29,6 +29,7 @@ class ReadingInsightsData {
     required this.spacedFlashbacks,
     required this.annualChallenge,
     required this.milestones,
+    required this.rereadStats,
   });
 
   final DailyGoalSummary dailyGoal;
@@ -49,6 +50,7 @@ class ReadingInsightsData {
   final List<SpacedFlashbackItem> spacedFlashbacks;
   final AnnualChallengeSummary annualChallenge;
   final MilestonesSummary milestones;
+  final RereadStatsSummary rereadStats;
 
   static const ReadingInsightsData mock = ReadingInsightsData(
     dailyGoal: DailyGoalSummary(
@@ -223,6 +225,14 @@ class ReadingInsightsData {
       ],
       unlockedCount: 1,
     ),
+    rereadStats: RereadStatsSummary(
+      totalRereads: 4,
+      rereadBooksCount: 2,
+      rereadsThisYear: 2,
+      rereadRatePercent: 12.5,
+      topBooks: [],
+      rereadsByYear: {2025: 2, 2026: 2},
+    ),
   );
 }
 
@@ -237,6 +247,8 @@ final readingInsightsProvider =
   final safeIds = ref.watch(
     prefsProvider.select((p) => p.safeBookIds),
   );
+  ref.watch(prefsProvider.select((p) => p.bookRereadHistoryRaw));
+  final rereadHistory = Prefs().allRereadHistory;
 
   final inBunker = BunkerScope.isActive;
   final records = await readingTimeDao.selectAllReadingTime();
@@ -263,6 +275,11 @@ final readingInsightsProvider =
   final recordsSummary = computeReadingRecords(
     records: records,
     books: books,
+    today: now,
+  );
+  final rereadStats = computeRereadStats(
+    books: books,
+    rereadHistory: rereadHistory,
     today: now,
   );
 
@@ -333,6 +350,8 @@ final readingInsightsProvider =
       records: records,
       recordsSummary: recordsSummary,
       notesCount: notes.length,
+      totalRereads: rereadStats.totalRereads,
     ),
+    rereadStats: rereadStats,
   );
 });

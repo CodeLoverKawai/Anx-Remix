@@ -120,13 +120,64 @@ extension PrefsBackup on Prefs {
       'ttsVoiceModel_system',
     };
     backup.removeWhere((key, value) => excludeKeys.contains(key));
+
+    // When Bunker is local-only, strip Bunker book IDs from reread history
+    // before uploading so private Bunker books never leak to remote prefs.
+    if (bunkerLocalOnly && backup.containsKey('bookRereadHistory')) {
+      final entry = backup['bookRereadHistory'];
+      final safeIds = safeBookIds;
+      if (entry is Map && safeIds.isNotEmpty) {
+        final raw = entry[_prefsBackupEntryValueKey];
+        if (raw is String) {
+          try {
+            final decoded = jsonDecode(raw);
+            if (decoded is Map) {
+              final filtered = <String, dynamic>{};
+              for (final kv in decoded.entries) {
+                final id = int.tryParse(kv.key.toString());
+                if (id == null || !safeIds.contains(id)) {
+                  filtered[kv.key.toString()] = kv.value;
+                }
+              }
+              backup['bookRereadHistory'] = {
+                ...entry,
+                _prefsBackupEntryValueKey: jsonEncode(filtered),
+              };
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
     return backup;
   }
 
   Future<void> applyPrefsBackupMapForSync(Map<String, dynamic> backup) async {
+    // Preserve local Bunker reread entries when Bunker is local-only.
+    final preservedBunkerRereads = <int, List<DateTime>>{};
+    if (bunkerLocalOnly) {
+      final safeIds = safeBookIds;
+      if (safeIds.isNotEmpty) {
+        for (final entry in allRereadHistory.entries) {
+          if (safeIds.contains(entry.key)) {
+            preservedBunkerRereads[entry.key] = entry.value;
+          }
+        }
+      }
+    }
+
     _isImporting = true;
     try {
       await applyPrefsBackupMap(backup);
+      if (preservedBunkerRereads.isNotEmpty) {
+        final merged = Map<int, List<DateTime>>.from(
+          allRereadHistory.map((k, v) => MapEntry(k, List<DateTime>.from(v))),
+        );
+        for (final entry in preservedBunkerRereads.entries) {
+          merged[entry.key] = entry.value;
+        }
+        _saveRereadHistory(merged);
+      }
     } finally {
       _isImporting = false;
     }
