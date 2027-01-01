@@ -49,6 +49,7 @@ part 'prefs_ai.dart';
 part 'prefs_vpn.dart';
 part 'prefs_safe.dart';
 part 'prefs_rereads.dart';
+part 'prefs_affinite.dart';
 
 const String prefsBackupVersionKey = '__prefsBackupVersion';
 const int prefsBackupSchemaVersion = 1;

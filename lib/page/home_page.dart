@@ -11,6 +11,7 @@ import 'package:anx_reader/page/home_page/bookshelf_page.dart';
 import 'package:anx_reader/page/home_page/notes_page.dart';
 import 'package:anx_reader/page/home_page/settings_page.dart';
 import 'package:anx_reader/page/home_page/statistics_page.dart';
+import 'package:anx_reader/page/affinite_page.dart';
 import 'package:anx_reader/page/safe_page.dart';
 import 'package:anx_reader/providers/safe_refresh.dart';
 import 'package:anx_reader/widgets/bookshelf/safe_pin_dialog.dart';
@@ -49,7 +50,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   String _currentTab = 'bookshelf';
-  bool _showBunkerBubble = false;
+  bool _showQuickBubbles = false;
 
   bool? _expanded;
 
@@ -203,13 +204,13 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
       setState(() {
         _currentTab = navBarItems[index]['identifier'];
-        _showBunkerBubble = false;
+        _showQuickBubbles = false;
       });
     }
 
     Future<void> openBunker() async {
-      if (_showBunkerBubble) {
-        setState(() => _showBunkerBubble = false);
+      if (_showQuickBubbles) {
+        setState(() => _showQuickBubbles = false);
       }
       final unlocked = await unlockBunker(context);
       if (!unlocked || !mounted) return;
@@ -221,10 +222,24 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
     }
 
-    void toggleBunkerBubble() {
+    Future<void> openAffinite() async {
+      if (_showQuickBubbles) {
+        setState(() => _showQuickBubbles = false);
+      }
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AffinitePage()),
+      );
+    }
+
+    final hasAnyBubbleEnabled =
+        Prefs().bunkerBubbleEnabled || Prefs().affiniteModuleEnabled;
+
+    void toggleQuickBubbles() {
+      if (!hasAnyBubbleEnabled) return;
       VibrationService.heavy();
       setState(() {
-        _showBunkerBubble = !_showBunkerBubble;
+        _showQuickBubbles = !_showQuickBubbles;
       });
     }
 
@@ -235,110 +250,128 @@ class _HomePageState extends ConsumerState<HomePage> {
       }
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onLongPress: toggleBunkerBubble,
-        onSecondaryTap: toggleBunkerBubble,
+        onLongPress: toggleQuickBubbles,
+        onSecondaryTap: toggleQuickBubbles,
         child: iconWidget,
       );
     }
 
-    Widget buildDesktopBunkerBubble() {
+    Widget buildIconBubble({
+      required String tooltip,
+      required VoidCallback onTap,
+      required Widget icon,
+      required double size,
+      bool glass = false,
+    }) {
       final colorScheme = Theme.of(context).colorScheme;
+      final button = Material(
+        color: glass
+            ? colorScheme.primaryContainer.withAlpha(225)
+            : colorScheme.primaryContainer,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: colorScheme.outline.withAlpha(glass ? 120 : 80),
+            width: 0.7,
+          ),
+        ),
+        elevation: glass ? 2 : 0,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Center(child: icon),
+          ),
+        ),
+      );
+
+      final wrapped = glass
+          ? ClipOval(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
+                child: button,
+              ),
+            )
+          : button;
+
+      return Tooltip(
+        message: tooltip,
+        child: wrapped,
+      );
+    }
+
+    List<Widget> buildBubbleList({required double size, required bool glass}) {
+      final colorScheme = Theme.of(context).colorScheme;
+      return [
+        if (Prefs().bunkerBubbleEnabled)
+          buildIconBubble(
+            tooltip: 'Búnker',
+            onTap: openBunker,
+            size: size,
+            glass: glass,
+            icon: Icon(
+              Icons.shield_outlined,
+              size: 20,
+              color: colorScheme.onPrimaryContainer,
+            ),
+          ),
+        if (Prefs().affiniteModuleEnabled)
+          buildIconBubble(
+            tooltip: 'AFFiNITe',
+            onTap: openAffinite,
+            size: size,
+            glass: glass,
+            icon: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset(
+                'assets/icon/affinite_icon.png',
+                width: 22,
+                height: 22,
+              ),
+            ),
+          ),
+      ];
+    }
+
+    Widget buildDesktopQuickBubbles() {
+      final bubbles = buildBubbleList(size: 42, glass: false);
       return AnimatedSize(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        child: _showBunkerBubble
+        child: _showQuickBubbles && bubbles.isNotEmpty
             ? Padding(
-                padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
-                child: Material(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: openBunker,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.shield_outlined,
-                            size: 20,
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Búnker',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onPrimaryContainer,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < bubbles.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      bubbles[i],
+                    ],
+                  ],
                 ),
               )
             : const SizedBox.shrink(),
       );
     }
 
-    Widget buildMobileBunkerBubble() {
-      final colorScheme = Theme.of(context).colorScheme;
+    Widget buildMobileQuickBubbles() {
+      final bubbles = buildBubbleList(size: 46, glass: true);
       return AnimatedSize(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        child: _showBunkerBubble
+        child: _showQuickBubbles && bubbles.isNotEmpty
             ? Padding(
-                padding: const EdgeInsets.only(left: 12, bottom: 6),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
-                    child: Material(
-                      color: colorScheme.primaryContainer.withAlpha(220),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        side: BorderSide(
-                          color: colorScheme.outline.withAlpha(120),
-                          width: 0.6,
-                        ),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(24),
-                        onTap: openBunker,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.shield_outlined,
-                                size: 18,
-                                color: colorScheme.onPrimaryContainer,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Búnker',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: colorScheme.onPrimaryContainer,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                padding: const EdgeInsets.only(left: 12, bottom: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < bubbles.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      bubbles[i],
+                    ],
+                  ],
                 ),
               )
             : const SizedBox.shrink(),
@@ -359,7 +392,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       );
     }).toList();
 
-    return LayoutBuilder(
+    return ListenableBuilder(
+      listenable: Prefs(),
+      builder: (context, _) => LayoutBuilder(
       builder: (context, constraints) {
         _expanded ??= constraints.maxWidth > 1000;
         if (constraints.maxWidth > 600) {
@@ -407,7 +442,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                               // elevation: 0,
                             ),
                           ),
-                          buildDesktopBunkerBubble(),
+                          buildDesktopQuickBubbles(),
                         ],
                       ),
                     ),
@@ -441,7 +476,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  buildMobileBunkerBubble(),
+                  buildMobileQuickBubbles(),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(32),
                     child: BackdropFilter(
@@ -481,6 +516,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           );
         }
       },
+      ),
     );
   }
 }

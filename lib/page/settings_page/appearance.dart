@@ -267,9 +267,107 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
             ),
           ],
         ),
+        SettingsSection(
+          title: const Text('Módulos y Burbujas'),
+          tiles: [
+            SettingsTile.switchTile(
+              title: const Text('Burbuja de Búnker'),
+              description: const Text(
+                'Mostrar el acceso rápido con icono de Búnker al mantener presionada la Estantería',
+              ),
+              leading: const Icon(Icons.shield_outlined),
+              initialValue: Prefs().bunkerBubbleEnabled,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().bunkerBubbleEnabled = value;
+                });
+              },
+            ),
+            SettingsTile.switchTile(
+              title: const Text('AFFiNITe integrado (Offline)'),
+              description: const Text(
+                'Activar la burbuja de AFFiNITe para acceder a tus notas 100% offline',
+              ),
+              leading: const Icon(Icons.auto_awesome_mosaic_outlined),
+              initialValue: Prefs().affiniteModuleEnabled,
+              onToggle: (bool value) {
+                setState(() {
+                  Prefs().affiniteModuleEnabled = value;
+                });
+              },
+            ),
+            if (Prefs().affiniteModuleEnabled)
+              SettingsTile.navigation(
+                title: const Text('Origen de AFFiNITe'),
+                leading: const Icon(Icons.dns_outlined),
+                value: Text(
+                  Prefs().affiniteCustomUrl.isEmpty
+                      ? 'Offline Local (Integrado)'
+                      : Prefs().affiniteCustomUrl,
+                ),
+                onPressed: (context) async {
+                  await _showAffiniteUrlDialog(context);
+                  if (mounted) setState(() {});
+                },
+              ),
+          ],
+        ),
       ],
     );
   }
+}
+
+Future<void> _showAffiniteUrlDialog(BuildContext context) async {
+  final controller = TextEditingController(text: Prefs().affiniteCustomUrl);
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return AlertDialog(
+        title: const Text('Origen de AFFiNITe'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Déjalo vacío para usar AFFiNITe 100% offline integrado en el dispositivo, o escribe la URL de tu servidor Selfhost (ej. http://192.168.1.50:5320).',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(
+                labelText: 'URL opcional (vacío = Offline)',
+                hintText: 'http://192.168.1.50:5320',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.url,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Prefs().affiniteCustomUrl = '';
+              Navigator.of(dialogContext).pop();
+            },
+            child: const Text('Usar Offline Local'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(L10n.of(context).commonCancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              Prefs().affiniteCustomUrl = controller.text;
+              Navigator.of(dialogContext).pop();
+            },
+            child: Text(L10n.of(context).commonOk),
+          ),
+        ],
+      );
+    },
+  );
+  controller.dispose();
 }
 
 void showLanguagePickerDialog(BuildContext context) {

@@ -197,6 +197,7 @@ flutter:
     - assets/images/book_share/
     - assets/images/bgimg/
     - assets/icon/
+    - assets/affinite/affinite-mobile.zip
     - assets/CHANGELOG.md
 
   fonts:
