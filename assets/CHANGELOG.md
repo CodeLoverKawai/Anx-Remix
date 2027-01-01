@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.16.7-remix+12
+- Feat(statistics): Nuevo widget **Histórico por años** (`YearlyHistoryTile`) con gráfica anual comparativa, variación interanual (`% YoY`), mejor año resaltado y vista de detalle con días activos, promedio diario, libros leídos/terminados y libro #1 de cada año
+- Feat(statistics): 12 nuevos widgets personalizables para el dashboard de Estadísticas: **Mes vs mes pasado**, **Proyección anual**, **Calendario mensual de metas**, **Formatos de lectura**, **Próximos a terminar (70%–99%)**, **Libros en pausa (>30d)**, **Tiempo estimado para terminar**, **Calificaciones (1–5★)**, **Actividad de notas**, **Repaso espaciado (Flashback)**, **Reto anual de libros** (meta editable) y **Logros e hitos** (14 insignias locales)
+- Feat(statistics): Botón directo de personalización en la cabecera de Estadísticas para añadir o gestionar cualquier widget en un toque, respetando el alcance del Búnker automáticamente
+- Feat(bunker): Barra de búsqueda en vivo y selector de ordenamiento dentro del Búnker, más actualización inmediata de orden y progreso al cerrar un libro
+
+- Feat(statistics): 新增**年度历史汇总**卡片（`YearlyHistoryTile`），支持按年柱状对比、同比增长率（`% YoY`）、最佳年份高亮及每年详细数据与年度 Top 书籍
+- Feat(statistics): 新增 12 个可自定义统计仪表盘卡片：**本月对比上月**、**年度阅读预测**、**月度目标日历**、**格式分布**、**即将读完（70%–99%）**、**搁置书籍（>30天）**、**预计读完时间**、**评分分布**、**笔记活跃度**、**间隔回顾（Flashback）**、**年度阅读挑战**（可编辑目标）与**本地成就里程碑**
+- Feat(statistics): 统计页顶部新增直达自定义按钮，一键添加/管理卡片并自动适配 Búnker 隐私范围
+- Feat(bunker): Búnker 内新增实时搜索栏与排序切换，并修复关闭阅读器后进度与排序即时刷新
+
 ## 1.16.6-remix+11
 - Feat(bunker): Acceso oculto (*stealth*) al **Búnker** manteniendo presionado o haciendo clic derecho sobre el ícono de Librería (barra lateral en Linux y barra inferior en Android), eliminando el candado visible de la barra superior
 - Feat(bunker): **Búnker 100% privado local por dispositivo** (activo por defecto): nunca sube libros, portadas, notas ni filas del Búnker a la BD remota/WebDAV/Drive y los preserva automáticamente al descargar una BD de otro dispositivo

@@ -193,6 +193,15 @@ class BookNoteDao extends BaseDao {
       mapper: BookNote.fromDb,
     );
   }
+
+  Future<List<BookNote>> selectAllScopedNotes() async {
+    return queryList(
+      table,
+      mapper: BookNote.fromDb,
+      where: _typeAndSafeFilter(),
+      orderBy: 'update_time DESC',
+    );
+  }
 }
 
 final bookNoteDao = BookNoteDao();

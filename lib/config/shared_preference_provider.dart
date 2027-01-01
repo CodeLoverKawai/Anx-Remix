@@ -1392,6 +1392,16 @@ class Prefs extends ChangeNotifier {
     prefs.setInt('dailyReadingGoalMinutes', minutes.clamp(5, 360));
     notifyListeners();
   }
+
+  int get annualBookGoal {
+    final value = prefs.getInt('annualBookGoal') ?? 12;
+    return value.clamp(1, 365);
+  }
+
+  set annualBookGoal(int books) {
+    prefs.setInt('annualBookGoal', books.clamp(1, 365));
+    notifyListeners();
+  }
 }
 
 ReadingInfoEnum _decodeReadingInfoEnum(

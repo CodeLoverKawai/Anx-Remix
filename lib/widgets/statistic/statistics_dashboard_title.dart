@@ -56,11 +56,6 @@ class _StatisticDashboardTitleState
                 icon: const Icon(Icons.add),
                 tooltip: l10n.statisticsDashboardAddCard,
               ),
-              // IconButton(
-              //   onPressed: notifier.discardChanges,
-              //   icon: const Icon(Icons.close),
-              //   tooltip: 'Discard',
-              // ),
               const SizedBox(width: 8),
               IconButton(
                 onPressed: notifier.saveLayout,
@@ -68,6 +63,12 @@ class _StatisticDashboardTitleState
                 tooltip: l10n.commonSave,
               ),
             ],
+          )
+        else if (availableTiles.isNotEmpty)
+          IconButton(
+            onPressed: showAddTileSheet,
+            icon: const Icon(Icons.dashboard_customize_outlined),
+            tooltip: l10n.statisticsDashboardAddCard,
           ),
       ],
     );
