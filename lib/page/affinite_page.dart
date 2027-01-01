@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:anx_reader/config/shared_preference_provider.dart';
 import 'package:anx_reader/service/affinite/affinite_local_server.dart';
 import 'package:anx_reader/utils/log/common.dart';
 import 'package:anx_reader/utils/platform_utils.dart';
@@ -9,10 +8,11 @@ import 'package:anx_reader/utils/webView/linux_cef_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
-/// Embedded offline-first AFFiNITe page hosted inside Anx-Remix.
+/// Embedded AFFiNITe page hosted inside Anx-Remix.
 ///
-/// Uses [AffiniteLocalServer] (100% offline, persistent IndexedDB on Android &
-/// Linux) by default, or connects to [Prefs.affiniteCustomUrl] when configured.
+/// Always loads from [AffiniteLocalServer] so local workspaces work 100%
+/// offline and any Selfhost server configured inside AFFiNITe is transparently
+/// proxied through Anx-Remix's embedded VPN without CORS restrictions.
 class AffinitePage extends StatefulWidget {
   const AffinitePage({super.key});
 
@@ -24,38 +24,25 @@ class _AffinitePageState extends State<AffinitePage> {
   String? _targetUrl;
   String? _errorMessage;
   bool _isLoading = true;
-  bool _isCustomServer = false;
   InAppWebViewController? _mobileController;
   AnxWebViewController? _linuxController;
 
   @override
   void initState() {
     super.initState();
-    _initTargetUrl();
+    _initLocalServer();
   }
 
-  Future<void> _initTargetUrl() async {
+  Future<void> _initLocalServer() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final customUrl = Prefs().affiniteCustomUrl;
-      if (customUrl.isNotEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _isCustomServer = true;
-          _targetUrl = customUrl;
-          _isLoading = false;
-        });
-        return;
-      }
-
       final localUrl = await AffiniteLocalServer().ensureStarted();
       if (!mounted) return;
       setState(() {
-        _isCustomServer = false;
         _targetUrl = localUrl;
         _isLoading = false;
       });
@@ -90,75 +77,6 @@ class _AffinitePageState extends State<AffinitePage> {
       await _mobileController?.loadUrl(
         urlRequest: URLRequest(url: WebUri(url)),
       );
-    }
-  }
-
-  Future<void> _openServerDialog() async {
-    final controller = TextEditingController(text: Prefs().affiniteCustomUrl);
-    final changed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Conexión de AFFiNITe'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Elige entre usar AFFiNITe 100% offline en este dispositivo o conectarte a tu servidor Selfhost (Docker).',
-                style: TextStyle(fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                decoration: const InputDecoration(
-                  labelText: 'URL del servidor Selfhost',
-                  hintText: 'http://192.168.1.50:5320',
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.url,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Prefs().affiniteCustomUrl = '';
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: const Text('Offline Local'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Prefs().affiniteCustomUrl = controller.text;
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: const Text('Conectar'),
-            ),
-          ],
-        );
-      },
-    );
-    controller.dispose();
-
-    if (changed == true && mounted) {
-      await _initTargetUrl();
-      final url = _targetUrl;
-      if (url != null) {
-        if (AnxPlatform.isLinux) {
-          await _linuxController?.evaluateJavascript(
-            source: 'window.location.href = ${jsonEncode(url)};',
-          );
-        } else {
-          await _mobileController?.loadUrl(
-            urlRequest: URLRequest(url: WebUri(url)),
-          );
-        }
-      }
     }
   }
 
@@ -205,41 +123,9 @@ class _AffinitePageState extends State<AffinitePage> {
                 'AFFiNITe',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
-              const SizedBox(width: 8),
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: _openServerDialog,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _isCustomServer
-                        ? colorScheme.tertiaryContainer
-                        : colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    _isCustomServer ? 'Selfhost' : 'Offline',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: _isCustomServer
-                          ? colorScheme.onTertiaryContainer
-                          : colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.dns_outlined, size: 20),
-              tooltip: 'Cambiar servidor / Offline',
-              onPressed: _openServerDialog,
-            ),
             IconButton(
               icon: const Icon(Icons.home_outlined, size: 20),
               tooltip: 'Inicio AFFiNITe',
@@ -266,7 +152,7 @@ class _AffinitePageState extends State<AffinitePage> {
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
             Text(
-              'Preparando AFFiNITe Offline…',
+              'Iniciando AFFiNITe…',
               style: TextStyle(
                 fontSize: 14,
                 color: colorScheme.onSurfaceVariant,
@@ -301,7 +187,7 @@ class _AffinitePageState extends State<AffinitePage> {
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
-                onPressed: _initTargetUrl,
+                onPressed: _initLocalServer,
                 icon: const Icon(Icons.refresh),
                 label: const Text('Reintentar'),
               ),

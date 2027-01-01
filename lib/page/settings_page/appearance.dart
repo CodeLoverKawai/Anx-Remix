@@ -284,9 +284,9 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
               },
             ),
             SettingsTile.switchTile(
-              title: const Text('AFFiNITe integrado (Offline)'),
+              title: const Text('AFFiNITe integrado'),
               description: const Text(
-                'Activar la burbuja de AFFiNITe para acceder a tus notas 100% offline',
+                'Activar la burbuja de AFFiNITe (funciona offline y se conecta a tu servidor por la VPN interna)',
               ),
               leading: const Icon(Icons.auto_awesome_mosaic_outlined),
               initialValue: Prefs().affiniteModuleEnabled,
@@ -296,78 +296,11 @@ class _AppearanceSettingState extends State<AppearanceSetting> {
                 });
               },
             ),
-            if (Prefs().affiniteModuleEnabled)
-              SettingsTile.navigation(
-                title: const Text('Origen de AFFiNITe'),
-                leading: const Icon(Icons.dns_outlined),
-                value: Text(
-                  Prefs().affiniteCustomUrl.isEmpty
-                      ? 'Offline Local (Integrado)'
-                      : Prefs().affiniteCustomUrl,
-                ),
-                onPressed: (context) async {
-                  await _showAffiniteUrlDialog(context);
-                  if (mounted) setState(() {});
-                },
-              ),
           ],
         ),
       ],
     );
   }
-}
-
-Future<void> _showAffiniteUrlDialog(BuildContext context) async {
-  final controller = TextEditingController(text: Prefs().affiniteCustomUrl);
-  await showDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return AlertDialog(
-        title: const Text('Origen de AFFiNITe'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Déjalo vacío para usar AFFiNITe 100% offline integrado en el dispositivo, o escribe la URL de tu servidor Selfhost (ej. http://192.168.1.50:5320).',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'URL opcional (vacío = Offline)',
-                hintText: 'http://192.168.1.50:5320',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.url,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Prefs().affiniteCustomUrl = '';
-              Navigator.of(dialogContext).pop();
-            },
-            child: const Text('Usar Offline Local'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(L10n.of(context).commonCancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              Prefs().affiniteCustomUrl = controller.text;
-              Navigator.of(dialogContext).pop();
-            },
-            child: Text(L10n.of(context).commonOk),
-          ),
-        ],
-      );
-    },
-  );
-  controller.dispose();
 }
 
 void showLanguagePickerDialog(BuildContext context) {
