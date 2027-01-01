@@ -12,76 +12,132 @@ const String _kAffiniteAssetZip = 'assets/affinite/affinite-mobile.zip';
 const String _kAffiniteBundleVersion = '0.31.0-2';
 const int _kDefaultAffinitePort = 41960;
 
-/// Injected into index.html so external fetch() and WebSocket() calls made by
-/// AFFiNITe (e.g. to https://notas.lab-kairos.dedyn.io) are transparently
-/// proxied through Dart's HttpClient, which automatically routes through
-/// Anx-Remix's embedded Tailscale VPN and bypasses cross-origin CORS blocks.
-const String _kProxyBootstrapScript = r'''
-<script>
-(function() {
-  if (window.__anxAffiniteProxyInstalled) return;
-  window.__anxAffiniteProxyInstalled = true;
+/// Shared JS bootstrap injected into BOTH index.html (main window) AND
+/// every *.worker.js (nbstore.worker.js, workspace-profile.worker.js, etc.).
+///
+/// Transparently routes external fetch(), XMLHttpRequest (socket.io polling),
+/// and WebSocket calls through 127.0.0.1:41960 so they travel over Anx-Remix's
+/// embedded Tailscale VPN (Dart HttpClient) with zero CORS failures.
+const String _kUniversalProxyJs = r'''
+(function(g) {
+  if (g.__anxAffiniteProxyInstalled) return;
+  g.__anxAffiniteProxyInstalled = true;
 
-  var origin = window.location.origin;
+  var origin = g.location.origin;
   var wsOrigin = origin.replace(/^http/, 'ws');
 
-  function isExternalHttp(urlStr) {
+  function toProxiedHttp(urlStr) {
     try {
       var u = new URL(urlStr, origin);
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-      return u.origin !== origin;
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+      if (u.origin === origin) return null;
+      return origin + '/__anx_proxy__?url=' + encodeURIComponent(u.href);
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
-  var origFetch = window.fetch.bind(window);
-  window.fetch = function(input, init) {
+  function toProxiedWs(urlStr) {
     try {
-      var rawUrl = typeof input === 'string'
-        ? input
-        : (input instanceof URL ? input.href : (input && input.url ? input.url : ''));
-      if (rawUrl && isExternalHttp(rawUrl)) {
-        var resolved = new URL(rawUrl, origin).href;
-        var proxiedUrl = origin + '/__anx_proxy__?url=' + encodeURIComponent(resolved);
-        if (typeof input === 'string' || input instanceof URL) {
-          return origFetch(proxiedUrl, init);
-        }
-        var clonedInit = Object.assign({}, init || {}, {
-          method: (init && init.method) || input.method,
-          headers: (init && init.headers) || input.headers,
-          credentials: 'include',
-        });
-        return origFetch(proxiedUrl, clonedInit);
-      }
-    } catch (_) {}
-    return origFetch(input, init);
-  };
+      var u = new URL(urlStr, origin);
+      if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return null;
+      if (u.origin === wsOrigin) return null;
+      return wsOrigin + '/__anx_ws__?url=' + encodeURIComponent(u.href);
+    } catch (_) {
+      return null;
+    }
+  }
 
-  var OrigWebSocket = window.WebSocket;
-  window.WebSocket = function(url, protocols) {
-    try {
-      var raw = typeof url === 'string' ? url : (url && url.href ? url.href : '');
-      var u = new URL(raw, origin);
-      if ((u.protocol === 'ws:' || u.protocol === 'wss:') && u.origin !== wsOrigin) {
-        var proxiedWs = wsOrigin + '/__anx_ws__?url=' + encodeURIComponent(u.href);
-        return protocols !== undefined
-          ? new OrigWebSocket(proxiedWs, protocols)
-          : new OrigWebSocket(proxiedWs);
+  if (typeof g.fetch === 'function') {
+    var origFetch = g.fetch.bind(g);
+    g.fetch = function(input, init) {
+      try {
+        if (typeof input === 'string' || input instanceof URL) {
+          var raw = typeof input === 'string' ? input : input.href;
+          var proxied = toProxiedHttp(raw);
+          if (proxied) {
+            var nextInit = Object.assign({}, init || {}, { credentials: 'include' });
+            return origFetch(proxied, nextInit);
+          }
+        } else if (input && typeof input === 'object' && input.url) {
+          var proxiedReqUrl = toProxiedHttp(input.url);
+          if (proxiedReqUrl) {
+            var method = (init && init.method) || input.method || 'GET';
+            var headers = (init && init.headers) || input.headers;
+            var hasBody = method !== 'GET' && method !== 'HEAD';
+            if (init && init.body !== undefined) {
+              return origFetch(proxiedReqUrl, Object.assign({}, init, {
+                method: method,
+                headers: headers,
+                credentials: 'include',
+              }));
+            }
+            if (hasBody && typeof input.clone === 'function') {
+              return input.clone().arrayBuffer().then(function(buf) {
+                return origFetch(proxiedReqUrl, Object.assign({}, init || {}, {
+                  method: method,
+                  headers: headers,
+                  body: buf && buf.byteLength > 0 ? buf : undefined,
+                  credentials: 'include',
+                }));
+              });
+            }
+            return origFetch(proxiedReqUrl, Object.assign({}, init || {}, {
+              method: method,
+              headers: headers,
+              credentials: 'include',
+            }));
+          }
+        }
+      } catch (_) {}
+      return origFetch(input, init);
+    };
+  }
+
+  if (typeof g.XMLHttpRequest === 'function') {
+    var origOpen = g.XMLHttpRequest.prototype.open;
+    g.XMLHttpRequest.prototype.open = function(method, url) {
+      var args = Array.prototype.slice.call(arguments);
+      if (typeof url === 'string' || url instanceof URL) {
+        var raw = typeof url === 'string' ? url : url.href;
+        var proxied = toProxiedHttp(raw);
+        if (proxied) {
+          args[1] = proxied;
+          this.__anxProxied = true;
+        }
       }
-    } catch (_) {}
-    return protocols !== undefined
-      ? new OrigWebSocket(url, protocols)
-      : new OrigWebSocket(url);
-  };
-  window.WebSocket.prototype = OrigWebSocket.prototype;
-  window.WebSocket.CONNECTING = OrigWebSocket.CONNECTING;
-  window.WebSocket.OPEN = OrigWebSocket.OPEN;
-  window.WebSocket.CLOSING = OrigWebSocket.CLOSING;
-  window.WebSocket.CLOSED = OrigWebSocket.CLOSED;
-})();
-</script>
+      return origOpen.apply(this, args);
+    };
+    var origSend = g.XMLHttpRequest.prototype.send;
+    g.XMLHttpRequest.prototype.send = function() {
+      if (this.__anxProxied) {
+        try { this.withCredentials = true; } catch (_) {}
+      }
+      return origSend.apply(this, arguments);
+    };
+  }
+
+  if (typeof g.WebSocket === 'function') {
+    var OrigWebSocket = g.WebSocket;
+    var WrappedWebSocket = function(url, protocols) {
+      var raw = typeof url === 'string' ? url : (url && url.href ? url.href : '');
+      var proxied = toProxiedWs(raw);
+      var target = proxied || url;
+      return protocols !== undefined
+        ? new OrigWebSocket(target, protocols)
+        : new OrigWebSocket(target);
+    };
+    WrappedWebSocket.prototype = OrigWebSocket.prototype;
+    WrappedWebSocket.CONNECTING = OrigWebSocket.CONNECTING;
+    WrappedWebSocket.OPEN = OrigWebSocket.OPEN;
+    WrappedWebSocket.CLOSING = OrigWebSocket.CLOSING;
+    WrappedWebSocket.CLOSED = OrigWebSocket.CLOSED;
+    g.WebSocket = WrappedWebSocket;
+  }
+})(typeof self !== 'undefined' ? self : window);
 ''';
+
+const String _kHtmlProxyTag = '<script>\n$_kUniversalProxyJs\n</script>';
 
 class _ExtractArgs {
   final Uint8List zipBytes;
@@ -456,22 +512,35 @@ class AffiniteLocalServer {
     }
 
     final ext = p.extension(targetFile.path).toLowerCase();
+    final baseName = p.basename(targetFile.path).toLowerCase();
     final isHtml = ext == '.html';
+    final isWorkerJs =
+        (ext == '.js' || ext == '.mjs') && baseName.contains('worker');
+
     res.headers.set('Content-Type', _mimeTypeForExtension(ext));
     res.headers.set(
       'Cache-Control',
-      isHtml ? 'no-cache' : 'public, max-age=31536000, immutable',
+      (isHtml || isWorkerJs)
+          ? 'no-cache'
+          : 'public, max-age=31536000, immutable',
     );
     res.headers.set('Access-Control-Allow-Origin', '*');
 
     if (isHtml) {
       var html = await targetFile.readAsString();
       if (html.contains('<head>')) {
-        html = html.replaceFirst('<head>', '<head>$_kProxyBootstrapScript');
+        html = html.replaceFirst('<head>', '<head>$_kHtmlProxyTag');
       } else {
-        html = '$_kProxyBootstrapScript$html';
+        html = '$_kHtmlProxyTag$html';
       }
       res.write(html);
+      await res.close();
+      return;
+    }
+
+    if (isWorkerJs) {
+      final js = await targetFile.readAsString();
+      res.write('$_kUniversalProxyJs\n$js');
       await res.close();
       return;
     }
